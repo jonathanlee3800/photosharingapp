@@ -133,7 +133,7 @@ interface EventContextType {
     isPrivate?: boolean;
     duration?: string;
     guestName?: string;
-  }>) => Promise<void>;
+  }>) => Promise<boolean[]>;
   toggleVote: (memoryId: string) => Promise<void>;
   togglePrivacy: (memoryId: string) => Promise<void>;
   toggleSpotlight: (memoryId: string) => Promise<void>;
@@ -267,6 +267,7 @@ const mapDbPost = (p: any): MemoryItem => ({
   caption: p.caption || '',
   promptId: p.category_tag || 'fav-chapter',
   isPrivate: Boolean(p.is_private),
+  isMine: Boolean(p.is_mine),
   votes: p.votes_count || 0,
   votedByMe: false,
   timestamp: new Date(p.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -487,7 +488,10 @@ export function EventProvider({ children }: { children: ReactNode }) {
         }
         dbPosts = data || [];
       } else {
-        const { data, error } = await supabase.rpc('get_event_posts', { p_event_id: eventId });
+        const { data, error } = await supabase.rpc('get_event_posts', {
+          p_event_id: eventId,
+          p_viewer_id: voterIdRef.current || null,
+        });
         if (error) {
           console.warn('Error fetching posts from Supabase:', error);
           return false;
@@ -1670,6 +1674,7 @@ export function EventProvider({ children }: { children: ReactNode }) {
       caption: newEntry.caption.trim(),
       promptId: newEntry.promptId || prompts[0]?.id || 'fav-chapter',
       isPrivate: Boolean(newEntry.isPrivate),
+      isMine: true,
       votes: 0,
       votedByMe: false,
       timestamp: 'Just now',
@@ -1678,10 +1683,7 @@ export function EventProvider({ children }: { children: ReactNode }) {
     setMemories((prev) => [created, ...prev]);
 
     if (created.isPrivate) {
-      triggerToast(
-        'Saved to Couple’s Private Vault',
-        'Visible only to hosts in Host Admin — hidden from public screens'
-      );
+      triggerToast('Saved privately', 'Only you and the hosts can see it');
     } else {
       triggerToast(
         `New ${created.type} shared to Live Gallery & Projector`,
@@ -1712,6 +1714,7 @@ export function EventProvider({ children }: { children: ReactNode }) {
             event_id: eventIdVal,
             guest_name: finalAuthor,
             guest_id: hostUser?.id && isUuid(hostUser.id) ? hostUser.id : null, // null safely bypasses foreign key check for guests
+            uploader_id: ensureVoterId(),
             file_url: stored.url,
             storage_key: stored.key,
             caption: created.caption,
@@ -1750,8 +1753,8 @@ export function EventProvider({ children }: { children: ReactNode }) {
     isPrivate?: boolean;
     duration?: string;
     guestName?: string;
-  }>) => {
-    if (entries.length === 0) return;
+  }>): Promise<boolean[]> => {
+    if (entries.length === 0) return [];
     const firstCustomName = entries[0]?.guestName?.trim();
     const finalAuthor = firstCustomName || guestName || 'Wedding Guest';
     if (!hostUser && firstCustomName && firstCustomName !== guestName) {
@@ -1771,10 +1774,12 @@ export function EventProvider({ children }: { children: ReactNode }) {
       caption: newEntry.caption.trim(),
       promptId: newEntry.promptId || prompts[0]?.id || 'fav-chapter',
       isPrivate: Boolean(newEntry.isPrivate),
+      isMine: true,
       votes: 0,
       votedByMe: false,
       timestamp: 'Just now',
     }));
+    const uploaderId = ensureVoterId();
 
     setMemories((prev) => [...createdList, ...prev]);
 
@@ -1783,8 +1788,8 @@ export function EventProvider({ children }: { children: ReactNode }) {
 
     if (hasPrivate && !hasPublic) {
       triggerToast(
-        `Saved ${createdList.length} items to Couple’s Private Vault`,
-        'Visible only to hosts in Host Admin'
+        createdList.length === 1 ? 'Saved privately' : `Saved ${createdList.length} privately`,
+        'Only you and the hosts can see them'
       );
     } else {
       triggerToast(
@@ -1823,6 +1828,7 @@ export function EventProvider({ children }: { children: ReactNode }) {
             event_id: eventIdVal,
             guest_name: c.guestName,
             guest_id: hostUser?.id && isUuid(hostUser.id) ? hostUser.id : null,
+            uploader_id: uploaderId,
             file_url: storedById.get(c.id)!.url,
             storage_key: storedById.get(c.id)!.key,
             caption: c.caption,
@@ -1836,19 +1842,21 @@ export function EventProvider({ children }: { children: ReactNode }) {
         if (dbError) {
           console.error('Supabase posts insert error:', dbError);
           setMemories((prev) => prev.filter((m) => !uploadedList.some((c) => c.id === m.id)));
-          triggerToast('Upload failed', hostErrorHint(dbError));
-          return;
+          triggerToast('Upload failed', hostUser ? hostErrorHint(dbError) : 'Please check your connection and try again');
+          return createdList.map(() => false);
         }
       } catch (err: any) {
         console.error('addMultipleMemories Supabase error:', err);
         setMemories((prev) => prev.filter((m) => !uploadedList.some((c) => c.id === m.id)));
-        triggerToast('Upload failed', hostErrorHint(err));
-        return;
+        triggerToast('Upload failed', hostUser ? hostErrorHint(err) : 'Please check your connection and try again');
+        return createdList.map(() => false);
       }
     }
 
     // Only now are the photos really there for the projector to celebrate
     if (uploadedList.some((c) => !c.isPrivate)) sendReaction('✨');
+    // Which of the given files were saved, in the same order
+    return createdList.map((c) => storedById.has(c.id));
   };
 
   // Returns this browser's voter id, creating a guest id if a guest votes before joining

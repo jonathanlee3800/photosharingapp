@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Sparkles, Film, Trophy, Plus, Search, ChevronRight, X, Camera } from 'lucide-react';
+import { Sparkles, Film, Trophy, Plus, Search, ChevronRight, X, Camera, Lock } from 'lucide-react';
 import { useEvent } from '@/context/EventContext';
 import PhotoLightboxModal from '@/components/PhotoLightboxModal';
 import ScrollRow from '@/components/ScrollRow';
@@ -16,6 +16,7 @@ export default function GalleryPage() {
   const {
     currentEvent,
     publicMemories,
+    privateMemories,
     prompts,
     getPrompt,
     activeSlideMemory,
@@ -31,7 +32,11 @@ export default function GalleryPage() {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const searchPlaceholder = useSearchPlaceholder();
 
-  const filtered = publicMemories.filter((m) => {
+  // Everyone's public photos, plus this guest's own private ones (only they and the hosts see those)
+  const galleryMemories = [...publicMemories, ...privateMemories.filter((m) => m.isMine)].sort(
+    (a, b) => (b.createdAt || '9').localeCompare(a.createdAt || '9') || a.id.localeCompare(b.id)
+  );
+  const filtered = galleryMemories.filter((m) => {
     if (selectedPromptId !== 'all' && m.promptId !== selectedPromptId) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -233,7 +238,7 @@ export default function GalleryPage() {
             {[{ id: 'all', icon: '', label: 'All' }, ...prompts].map((p) => {
               const active = selectedPromptId === p.id;
               const count =
-                p.id === 'all' ? publicMemories.length : publicMemories.filter((m) => m.promptId === p.id).length;
+                p.id === 'all' ? galleryMemories.length : galleryMemories.filter((m) => m.promptId === p.id).length;
               return (
                 <button
                   key={p.id}
@@ -291,6 +296,14 @@ export default function GalleryPage() {
                       <p className="text-[13px] font-semibold leading-tight truncate">{item.guestName}</p>
                       <p className="hidden md:block text-[12px] text-white/75 leading-snug line-clamp-1">{item.caption}</p>
                     </div>
+                    {item.isPrivate && (
+                      <span
+                        className="shrink-0 h-6 px-2 rounded-full bg-white/90 text-[#1C2820] text-[11px] font-semibold flex items-center gap-1"
+                        title="Only you and the hosts can see this"
+                      >
+                        <Lock className="w-3 h-3" /> Private
+                      </span>
+                    )}
                   </div>
                 </div>
               );

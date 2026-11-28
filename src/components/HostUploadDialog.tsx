@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Upload, Loader2, ImagePlus, Film, Check, Lock, Crop as CropIcon } from 'lucide-react';
+import { X, Upload, Loader2, ImagePlus, Film, Check, Lock, Crop as CropIcon, Camera, Video, Images } from 'lucide-react';
 import { useEvent } from '@/context/EventContext';
 import { processUploadedImage, isValidImageFile, isHeicFile } from '@/lib/imageProcessor';
 import PhotoCropDialog from '@/components/PhotoCropDialog';
@@ -41,6 +41,17 @@ export default function HostUploadDialog({
 }) {
   const { prompts, addMultipleMemories, triggerToast, hostUser } = useEvent();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  // Camera buttons (phones and tablets): open the camera directly on iPhone and Android
+  const photoCameraRef = useRef<HTMLInputElement | null>(null);
+  const videoCameraRef = useRef<HTMLInputElement | null>(null);
+  const [hasCamera, setHasCamera] = useState(false);
+  // Same as the guest page: chooses what the camera and library buttons pick (phones and tablets)
+  const [mediaType, setMediaType] = useState<'photo' | 'video'>('photo');
+  useEffect(() => {
+    try {
+      setHasCamera(window.matchMedia('(pointer: coarse)').matches);
+    } catch (e) {}
+  }, []);
   const [picked, setPicked] = useState<PickedFile[]>([]);
   const [promptId, setPromptId] = useState('');
   const [caption, setCaption] = useState('');
@@ -246,7 +257,9 @@ export default function HostUploadDialog({
             ref={inputRef}
             type="file"
             multiple
-            accept="image/*,.heic,.heif,video/*"
+            accept={
+              hasCamera ? (mediaType === 'video' ? 'video/*' : 'image/*,.heic,.heif') : 'image/*,.heic,.heif,video/*'
+            }
             className="hidden"
             onChange={(e) => {
               const files = e.target.files ? Array.from(e.target.files) : [];
@@ -254,20 +267,104 @@ export default function HostUploadDialog({
               addFiles(files);
             }}
           />
+          {[
+            { ref: photoCameraRef, accept: 'image/*' },
+            { ref: videoCameraRef, accept: 'video/*' },
+          ].map(({ ref, accept }) => (
+            <input
+              key={accept}
+              ref={ref}
+              type="file"
+              accept={accept}
+              capture="environment"
+              className="hidden"
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={(e) => {
+                const files = e.target.files ? Array.from(e.target.files) : [];
+                e.target.value = '';
+                addFiles(files);
+              }}
+            />
+          ))}
+
+          {/* Photo / Video (phones and tablets): same as the guest page */}
+          {hasCamera && (
+            <div role="tablist" aria-label="Media type" className="grid grid-cols-2 p-1 rounded-[14px] bg-[#1C2820]/[0.06]">
+              {(
+                [
+                  { id: 'photo', label: 'Photo', icon: Camera },
+                  { id: 'video', label: 'Video', icon: Video },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => {
+                const active = mediaType === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setMediaType(id)}
+                    className={`h-10 rounded-[11px] text-[15px] font-semibold flex items-center justify-center gap-2 transition-all ${
+                      active ? 'bg-white text-[#1C2820] shadow-[0_1px_4px_rgba(0,0,0,0.12)]' : 'text-[#1C2820]/55'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Files */}
           {count === 0 ? (
-            <button
-              type="button"
-              onClick={() => inputRef.current?.click()}
-              className="w-full py-10 rounded-2xl border-2 border-dashed border-[#2D4A3A]/30 bg-[#FAF8F5] hover:bg-[#E9EFEA]/60 flex flex-col items-center gap-3 transition-colors"
-            >
-              <span className="w-14 h-14 rounded-full bg-[#2D4A3A] text-white flex items-center justify-center">
-                <ImagePlus className="w-7 h-7" />
-              </span>
-              <span className="text-sm font-bold text-[#1C2820]">Choose photos or videos</span>
-              <span className="text-xs text-[#1C2820]/50">Select several at once · HEIC, JPG, PNG, videos up to about 45 seconds</span>
-            </button>
+            hasCamera ? (
+              <div className="w-full py-8 px-6 rounded-[24px] bg-gradient-to-b from-white to-[#F4F1EA] border border-[#1C2820]/[0.08] flex flex-col items-center gap-4 text-center">
+                <span className="w-16 h-16 rounded-full bg-[#2D4A3A] text-white flex items-center justify-center shadow-[0_12px_30px_rgba(45,74,58,0.3)]">
+                  {mediaType === 'video' ? <Video className="w-8 h-8" strokeWidth={1.6} /> : <Camera className="w-8 h-8" strokeWidth={1.6} />}
+                </span>
+                <span className="space-y-1">
+                  <span className="block text-[17px] font-semibold text-[#1C2820]">
+                    {mediaType === 'video' ? 'Record or choose videos' : 'Take or choose photos'}
+                  </span>
+                  <span className="block text-[13px] text-[#1C2820]/50">
+                    {mediaType === 'video' ? 'Clips up to about 45 seconds' : 'Select several at once · iPhone HEIC, JPG and PNG all work'}
+                  </span>
+                </span>
+                <div className="w-full max-w-xs flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => (mediaType === 'video' ? videoCameraRef : photoCameraRef).current?.click()}
+                    className="h-12 rounded-2xl bg-[#2D4A3A] text-white text-[15px] font-semibold flex items-center justify-center gap-2"
+                  >
+                    {mediaType === 'video' ? <Video className="w-5 h-5" /> : <Camera className="w-5 h-5" />}
+                    {mediaType === 'video' ? 'Record video' : 'Take photo'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => inputRef.current?.click()}
+                    className="h-12 rounded-2xl bg-white border border-[#1C2820]/12 text-[#1C2820] text-[15px] font-semibold flex items-center justify-center gap-2"
+                  >
+                    <Images className="w-5 h-5" /> Choose from library
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                className="w-full py-10 rounded-2xl border-2 border-dashed border-[#2D4A3A]/30 bg-[#FAF8F5] hover:bg-[#E9EFEA]/60 flex flex-col items-center gap-3 transition-colors"
+              >
+                <span className="w-14 h-14 rounded-full bg-[#2D4A3A] text-white flex items-center justify-center">
+                  <ImagePlus className="w-7 h-7" />
+                </span>
+                <span className="text-sm font-bold text-[#1C2820]">Choose photos or videos</span>
+                <span className="text-xs text-[#1C2820]/50">Select several at once · HEIC, JPG, PNG, videos up to about 45 seconds</span>
+              </button>
+            )
           ) : (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -337,6 +434,28 @@ export default function HostUploadDialog({
                   </div>
                 ))}
               </div>
+              {/* Same as the guest page: take another or add more from the library */}
+              {hasCamera && (
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => (mediaType === 'video' ? videoCameraRef : photoCameraRef).current?.click()}
+                    className="flex-1 h-11 rounded-2xl bg-white border border-[#1C2820]/10 text-[14px] font-semibold text-[#1C2820] flex items-center justify-center gap-2"
+                  >
+                    {mediaType === 'video' ? <Video className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
+                    {mediaType === 'video' ? 'Record another' : 'Take another'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => inputRef.current?.click()}
+                    className="flex-1 h-11 rounded-2xl bg-white border border-[#1C2820]/10 text-[14px] font-semibold text-[#1C2820] flex items-center justify-center gap-2"
+                  >
+                    <Images className="w-4 h-4" /> Add more
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

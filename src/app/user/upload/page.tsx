@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Camera, Video, Check, Lock, RotateCcw, X, Loader2, Crop as CropIcon } from 'lucide-react';
+import { Camera, Video, Check, Lock, X, Loader2, Crop as CropIcon, Images, Plus, Film } from 'lucide-react';
 import Link from 'next/link';
 import { useEvent } from '@/context/EventContext';
 import { processUploadedImage, isValidImageFile, isHeicFile } from '@/lib/imageProcessor';
@@ -11,157 +11,259 @@ import PhotoCropDialog from '@/components/PhotoCropDialog';
 import { readVideoDuration } from '@/lib/videoDuration';
 import { compressVideo, maxPickableVideoBytes, MAX_VIDEO_BYTES, VIDEO_MESSAGES, oversizeMessage } from '@/lib/videoCompressor';
 
-interface SelectedMediaFile {
-  url: string;
-  name: string;
+// One post can hold several photos and videos. Videos are big even after shrinking, so fewer of them.
+const MAX_ITEMS = 10;
+const MAX_VIDEOS = 3;
+const PHOTO_OPTIONS = { maxDimension: 2000, quality: 0.88 };
+
+interface PickedItem {
+  id: number;
+  file: File;
   type: 'photo' | 'video';
-  isPendingCompression?: boolean;
+  /** What the tile shows: an instant preview, then the processed file */
+  preview: string | null;
+  /** The processed file to upload (data URL); null while still being prepared */
+  url: string | null;
+  /** 0-1 while a video is being shrunk */
+  progress: number | null;
   duration?: string | null;
 }
 
+const isVideoFile = (file: File) => file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(file.name);
+
+const readAsDataUrl = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
 export default function UploadPage() {
   const router = useRouter();
-  const { currentEvent, guestName, prompts, addMemory, triggerToast } = useEvent();
+  const { currentEvent, guestName, prompts, addMemory, addMultipleMemories, triggerToast } = useEvent();
 
   const [authorInput, setAuthorInput] = useState(guestName || '');
   const [mediaType, setMediaType] = useState<'photo' | 'video'>('photo');
-  const [selectedFile, setSelectedFile] = useState<SelectedMediaFile | null>(null);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [compressProgress, setCompressProgress] = useState<number | null>(null);
+  const [items, setItems] = useState<PickedItem[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [caption, setCaption] = useState('');
   const [promptId, setPromptId] = useState(prompts[0]?.id || 'fav-chapter');
   const [isPrivate, setIsPrivate] = useState(false);
+  const [croppingId, setCroppingId] = useState<number | null>(null);
+  // Phones and tablets get a direct camera button; on a computer the camera option would just open files
+  const [hasCamera, setHasCamera] = useState(false);
+
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const libraryInputRef = useRef<HTMLInputElement | null>(null);
+  const nextIdRef = useRef(1);
+  const itemsRef = useRef<PickedItem[]>([]);
+  itemsRef.current = items;
+  // Files are prepared one at a time, so a phone never shrinks several videos at once
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
-    if (guestName && !authorInput) {
-      setAuthorInput(guestName);
-    }
+    if (guestName && !authorInput) setAuthorInput(guestName);
   }, [guestName]);
+
+  useEffect(() => {
+    try {
+      setHasCamera(window.matchMedia('(pointer: coarse)').matches);
+    } catch (e) {}
+  }, []);
 
   // Ensure promptId always belongs to the active event's prompts
   useEffect(() => {
-    if (prompts.length > 0 && !prompts.some((p) => p.id === promptId)) {
-      setPromptId(prompts[0].id);
-    }
+    if (prompts.length > 0 && !prompts.some((p) => p.id === promptId)) setPromptId(prompts[0].id);
   }, [prompts, promptId]);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [isCropping, setIsCropping] = useState(false);
+  // Free instant previews when leaving the page
+  useEffect(
+    () => () =>
+      itemsRef.current.forEach((i) => {
+        if (i.preview?.startsWith('blob:')) URL.revokeObjectURL(i.preview);
+      }),
+    []
+  );
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const updateItem = (id: number, changes: Partial<PickedItem>) =>
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...changes } : i)));
 
-    // Reset file input so user can pick the same file again if desired
-    e.target.value = '';
+  const removeItem = (id: number) =>
+    setItems((prev) => {
+      const gone = prev.find((i) => i.id === id);
+      if (gone?.preview?.startsWith('blob:')) URL.revokeObjectURL(gone.preview);
+      return prev.filter((i) => i.id !== id);
+    });
 
-    const isVideo = file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(file.name);
-
-    if (isVideo) {
-      if (file.size > maxPickableVideoBytes()) {
-        triggerToast(...VIDEO_MESSAGES.tooLarge());
+  // Shrinks photos (and converts iPhone HEIC) or shrinks videos, on the phone, before upload
+  const prepare = (item: PickedItem) => {
+    queueRef.current = queueRef.current.then(async () => {
+      if (!itemsRef.current.some((i) => i.id === item.id)) return; // removed while waiting
+      if (item.type === 'photo') {
+        try {
+          const { dataUrl } = await processUploadedImage(item.file, PHOTO_OPTIONS);
+          setItems((prev) =>
+            prev.map((i) => {
+              if (i.id !== item.id) return i;
+              if (i.preview?.startsWith('blob:')) URL.revokeObjectURL(i.preview);
+              return { ...i, url: dataUrl, preview: dataUrl };
+            })
+          );
+        } catch (err) {
+          console.warn('Image processing error:', err);
+          removeItem(item.id);
+          triggerToast('Could not read that photo', 'Please try selecting another one');
+        }
         return;
       }
-
-      setIsProcessing(true);
-      const instantVideoUrl = URL.createObjectURL(file);
-      setSelectedFile({ url: instantVideoUrl, name: file.name, type: 'video' });
-      setMediaType('video');
-      const durationRead = readVideoDuration(file);
-
-      // Shrink it to 720p on the phone first: faster upload, less data on the venue Wi-Fi
-      setCompressProgress(0);
-      const { file: ready, compressed } = await compressVideo(file, setCompressProgress);
-      setCompressProgress(null);
+      const durationRead = readVideoDuration(item.file);
+      updateItem(item.id, { progress: 0 });
+      let shown = 0;
+      const { file: ready, compressed } = await compressVideo(item.file, (fraction) => {
+        const pct = Math.round(fraction * 100);
+        if (pct !== shown) {
+          shown = pct;
+          updateItem(item.id, { progress: fraction });
+        }
+      });
       if (ready.size > MAX_VIDEO_BYTES) {
-        setSelectedFile(null);
-        setIsProcessing(false);
+        removeItem(item.id);
         triggerToast(...oversizeMessage(compressed));
         return;
       }
-
-      const reader = new FileReader();
-      reader.onload = async (event) => {
-        const result = event.target?.result;
-        const duration = await durationRead;
-        if (typeof result === 'string') {
-          setSelectedFile({ url: result, name: file.name, type: 'video', duration });
-        }
-        setIsProcessing(false);
-      };
-      reader.onerror = () => {
-        setSelectedFile(null);
-        setIsProcessing(false);
+      try {
+        const url = await readAsDataUrl(ready);
+        updateItem(item.id, { url, progress: null, duration: await durationRead });
+      } catch (err) {
+        removeItem(item.id);
         triggerToast('Could not read that video', 'Please try selecting another one');
-      };
-      reader.readAsDataURL(ready);
-      return;
+      }
+    });
+  };
+
+  const addFiles = (files: File[]) => {
+    const current = itemsRef.current;
+    let room = MAX_ITEMS - current.length;
+    let videoRoom = MAX_VIDEOS - current.filter((i) => i.type === 'video').length;
+    let tooLarge = 0;
+    let notMedia = 0;
+    let overLimit = 0;
+    const added: PickedItem[] = [];
+    for (const file of files) {
+      const type = isVideoFile(file) ? 'video' : 'photo';
+      if (type === 'video' && file.size > maxPickableVideoBytes()) {
+        tooLarge++;
+        continue;
+      }
+      if (type === 'photo' && !isValidImageFile(file)) {
+        notMedia++;
+        continue;
+      }
+      if (room <= 0 || (type === 'video' && videoRoom <= 0)) {
+        overLimit++;
+        continue;
+      }
+      room--;
+      if (type === 'video') videoRoom--;
+      added.push({
+        id: nextIdRef.current++,
+        file,
+        type,
+        // Instant preview, except HEIC which most browsers can't show until it's converted
+        preview: type === 'photo' && isHeicFile(file) ? null : URL.createObjectURL(file),
+        url: null,
+        progress: null,
+      });
     }
-
-    if (!isValidImageFile(file)) {
-      triggerToast('Please select a valid image file (JPG, PNG, HEIC, WebP)');
-      return;
+    if (added.length > 0) {
+      setItems((prev) => [...prev, ...added]);
+      itemsRef.current = [...current, ...added];
+      added.forEach(prepare);
     }
-
-    const isHeic = isHeicFile(file);
-    setIsProcessing(true);
-
-    // If standard JPEG/PNG, display instant preview immediately (0ms)
-    if (!isHeic) {
-      const instantUrl = URL.createObjectURL(file);
-      setSelectedFile({ url: instantUrl, name: file.name, type: 'photo', isPendingCompression: true });
-      setMediaType('photo');
-    }
-
-    // Process & convert HEIC (via server libheif) and compress to JPEG DataURL
-    try {
-      const processed = await processUploadedImage(file, { maxDimension: 2000, quality: 0.88 });
-      setSelectedFile({ url: processed.dataUrl, name: processed.fileName, type: 'photo', isPendingCompression: false });
-      setMediaType('photo');
-    } catch (err: any) {
-      console.warn('Image processing fallback:', err);
-      // Don't leave the unprocessed original selected: it may be too big to upload
-      setSelectedFile(null);
-      triggerToast('Could not read that photo', 'Please try selecting another one');
-    } finally {
-      setIsProcessing(false);
+    if (tooLarge > 0) triggerToast(...VIDEO_MESSAGES.tooLarge(tooLarge));
+    else if (notMedia > 0) triggerToast('Please select a valid image file (JPG, PNG, HEIC, WebP)');
+    else if (overLimit > 0) {
+      triggerToast(
+        `Up to ${MAX_ITEMS} at a time`,
+        `Including up to ${MAX_VIDEOS} videos. Post these, then add more.`
+      );
     }
   };
 
+  const onPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = ''; // so the same file can be picked again
+    if (files.length > 0) addFiles(files);
+  };
+
+  const preparing = items.filter((i) => !i.url).length;
+  const busy = preparing > 0 || isSubmitting;
+  const photoCount = items.filter((i) => i.type === 'photo').length;
+  const videoCount = items.length - photoCount;
+
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-
-    if (!selectedFile) {
-      fileInputRef.current?.click();
+    if (items.length === 0) {
+      (hasCamera ? cameraInputRef : libraryInputRef).current?.click();
       return;
     }
+    if (busy) return;
 
     const finalAuthor = authorInput.trim() || guestName || 'Wedding Guest';
+    const entries = items.map((i) => ({
+      type: i.type,
+      url: i.url as string,
+      caption: caption.trim(),
+      promptId,
+      isPrivate,
+      duration: i.type === 'video' ? i.duration || undefined : undefined,
+      guestName: finalAuthor,
+    }));
     setIsSubmitting(true);
-
     try {
-      const posted = await addMemory({
-        type: selectedFile.type,
-        url: selectedFile.url,
-        caption: caption.trim(),
-        promptId,
-        isPrivate,
-        duration: selectedFile.type === 'video' ? selectedFile.duration || undefined : undefined,
-        guestName: finalAuthor,
-      });
-      // On failure stay here with the photo and caption kept, so tapping Post again retries
-      if (posted) router.push(`/user/${currentEvent.id}/gallery`);
+      if (entries.length === 1) {
+        const posted = await addMemory(entries[0]);
+        // On failure stay here with everything kept, so tapping Post again retries
+        if (posted) router.push(`/user/${currentEvent.id}/gallery`);
+        return;
+      }
+      const saved = await addMultipleMemories(entries);
+      if (saved.every(Boolean)) {
+        router.push(`/user/${currentEvent.id}/gallery`);
+        return;
+      }
+      // Keep only what didn't upload, ready to try again
+      const savedIds = new Set(items.filter((_, idx) => saved[idx]).map((i) => i.id));
+      setItems((prev) => prev.filter((i) => !savedIds.has(i.id)));
     } catch (err) {
       console.error('Error posting memory:', err);
-      triggerToast('Could not post memory', 'Please check your connection and try again');
+      triggerToast('Upload failed', 'Please check your connection and try again');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const isVideo = selectedFile?.type === 'video' || (!selectedFile && mediaType === 'video');
-  const busy = isProcessing || isSubmitting;
+  const cropping = items.find((i) => i.id === croppingId);
+  const isVideoMode = mediaType === 'video';
+  const single = items.length === 1 ? items[0] : null;
+  const canAddMore = items.length < MAX_ITEMS;
+
+  const postLabel = (() => {
+    const n = items.length;
+    const what = videoCount === 0 ? (n === 1 ? 'photo' : 'photos') : photoCount === 0 ? (n === 1 ? 'video' : 'videos') : 'items';
+    return `Post ${n === 1 ? '' : `${n} `}${what}${isPrivate ? ' privately' : ''}`;
+  })();
+
+  const tileOverlay = (item: PickedItem) =>
+    !item.url && (
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-sm flex flex-col items-center justify-center gap-1.5 text-white text-center p-2">
+        <Loader2 className="w-6 h-6 animate-spin" />
+        <span className="text-[12px] font-medium leading-tight">
+          {item.progress !== null ? `Shrinking… ${Math.round(item.progress * 100)}%` : 'Preparing…'}
+        </span>
+      </div>
+    );
 
   return (
     <div className="w-full max-w-xl mx-auto">
@@ -184,7 +286,7 @@ export default function UploadPage() {
           <p className="text-[15px] text-[#1C2820]/55 mt-1.5">It’ll appear in the live gallery and on the big screen.</p>
         </div>
 
-        {/* Photo / Video segmented control */}
+        {/* Photo / Video: chooses what the camera and library buttons pick */}
         <div role="tablist" aria-label="Media type" className="grid grid-cols-2 p-1 rounded-[14px] bg-[#1C2820]/[0.06]">
           {(
             [
@@ -199,10 +301,7 @@ export default function UploadPage() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => {
-                  setMediaType(id);
-                  if (selectedFile && selectedFile.type !== id) setSelectedFile(null);
-                }}
+                onClick={() => setMediaType(id)}
                 className={`h-10 rounded-[11px] text-[15px] font-semibold flex items-center justify-center gap-2 transition-all ${
                   active ? 'bg-white text-[#1C2820] shadow-[0_1px_4px_rgba(0,0,0,0.12)]' : 'text-[#1C2820]/55'
                 }`}
@@ -214,97 +313,187 @@ export default function UploadPage() {
           })}
         </div>
 
-        {/* Hidden file input (iOS offers Camera or Photo Library) */}
+        {/* Camera: opens the camera straight away on iPhone and Android */}
         <input
-          ref={fileInputRef}
+          ref={cameraInputRef}
           type="file"
-          accept={mediaType === 'video' ? 'video/*' : 'image/*,.heic,.heif'}
-          onChange={handleFileChange}
+          accept={isVideoMode ? 'video/*' : 'image/*'}
+          capture="environment"
+          onChange={onPicked}
           className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
+        />
+        {/* Library: several at once */}
+        <input
+          ref={libraryInputRef}
+          type="file"
+          multiple
+          accept={isVideoMode ? 'video/*' : 'image/*,.heic,.heif'}
+          onChange={onPicked}
+          className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
         />
 
-        {isCropping && selectedFile && (
+        {cropping?.url && (
           <PhotoCropDialog
-            src={selectedFile.url}
-            onCancel={() => setIsCropping(false)}
+            src={cropping.url}
+            onCancel={() => setCroppingId(null)}
             onApply={(url) => {
-              setSelectedFile({ ...selectedFile, url });
-              setIsCropping(false);
+              updateItem(cropping.id, { url, preview: url });
+              setCroppingId(null);
             }}
           />
         )}
 
         {/* Media */}
-        <div className="relative aspect-[4/5] rounded-[28px] overflow-hidden bg-white border border-[#1C2820]/[0.08] shadow-[0_10px_40px_rgba(28,40,32,0.06)]">
-          {selectedFile ? (
-            <>
-              {selectedFile.type === 'video' ? (
-                <video src={selectedFile.url} controls muted playsInline className="absolute inset-0 w-full h-full object-contain bg-black bg-black" />
-              ) : (
-                <PhotoFrame src={selectedFile.url} alt="Your photo" />
+        {items.length === 0 ? (
+          <div className="relative aspect-[4/5] rounded-[28px] overflow-hidden bg-gradient-to-b from-white to-[#F4F1EA] border border-[#1C2820]/[0.08] shadow-[0_10px_40px_rgba(28,40,32,0.06)] flex flex-col items-center justify-center gap-5 px-8 text-center">
+            <span className="w-20 h-20 rounded-full bg-[#2D4A3A] text-white flex items-center justify-center shadow-[0_12px_30px_rgba(45,74,58,0.3)]">
+              {isVideoMode ? <Video className="w-9 h-9" strokeWidth={1.6} /> : <Camera className="w-9 h-9" strokeWidth={1.6} />}
+            </span>
+            <span className="space-y-1">
+              <span className="block text-[18px] font-semibold text-[#1C2820]">
+                {isVideoMode ? 'Record or choose videos' : 'Take or choose photos'}
+              </span>
+              <span className="block text-[14px] text-[#1C2820]/50">
+                {isVideoMode ? 'Clips up to about 45 seconds' : `Up to ${MAX_ITEMS} at once · iPhone HEIC, JPG and PNG all work`}
+              </span>
+            </span>
+            <div className="w-full max-w-xs flex flex-col gap-2.5">
+              {hasCamera && (
+                <button
+                  type="button"
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="h-12 rounded-2xl bg-[#2D4A3A] text-white text-[15px] font-semibold flex items-center justify-center gap-2 press"
+                >
+                  {isVideoMode ? <Video className="w-5 h-5" /> : <Camera className="w-5 h-5" />}
+                  {isVideoMode ? 'Record video' : 'Take photo'}
+                </button>
               )}
-              <div className="absolute top-3 right-3 flex gap-2">
-                {selectedFile.type === 'photo' && (
+              <button
+                type="button"
+                onClick={() => libraryInputRef.current?.click()}
+                className={`h-12 rounded-2xl text-[15px] font-semibold flex items-center justify-center gap-2 press ${
+                  hasCamera ? 'bg-white border border-[#1C2820]/12 text-[#1C2820]' : 'bg-[#2D4A3A] text-white'
+                }`}
+              >
+                <Images className="w-5 h-5" /> {hasCamera ? 'Choose from library' : isVideoMode ? 'Choose videos' : 'Choose photos'}
+              </button>
+            </div>
+          </div>
+        ) : single ? (
+          <div className="relative aspect-[4/5] rounded-[28px] overflow-hidden bg-white border border-[#1C2820]/[0.08] shadow-[0_10px_40px_rgba(28,40,32,0.06)]">
+            {single.preview ? (
+              single.type === 'video' ? (
+                <video src={single.url || single.preview} controls muted playsInline className="absolute inset-0 w-full h-full object-contain bg-black" />
+              ) : (
+                <PhotoFrame src={single.preview} alt="Your photo" />
+              )
+            ) : (
+              <div className="absolute inset-0 bg-[#1C2820]/[0.06]" />
+            )}
+            <div className="absolute top-3 right-3 flex gap-2">
+              {single.type === 'photo' && single.url && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setCroppingId(single.id)}
+                  className="h-9 px-3.5 rounded-full bg-black/50 backdrop-blur-md text-white text-[13px] font-semibold flex items-center gap-1.5 press"
+                >
+                  <CropIcon className="w-3.5 h-3.5" /> Crop
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => removeItem(single.id)}
+                aria-label="Remove"
+                className="w-9 h-9 rounded-full bg-black/50 backdrop-blur-md text-white flex items-center justify-center press"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {tileOverlay(single)}
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
+            {items.map((item) => (
+              <div key={item.id} className="relative aspect-square rounded-[16px] overflow-hidden bg-[#1C2820]/[0.06]">
+                {item.preview &&
+                  (item.type === 'video' ? (
+                    <video src={item.url || item.preview} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover" />
+                  ) : (
+                    <img src={item.preview} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                  ))}
+                {item.type === 'video' && item.url && (
+                  <span className="absolute bottom-1.5 left-1.5 h-6 px-1.5 rounded-full bg-black/55 text-white text-[11px] font-semibold flex items-center gap-1">
+                    <Film className="w-3 h-3" /> {item.duration || 'Video'}
+                  </span>
+                )}
+                {item.type === 'photo' && item.url && (
                   <button
                     type="button"
-                    disabled={busy}
-                    onClick={() => setIsCropping(true)}
-                    className="h-9 px-3.5 rounded-full bg-black/50 backdrop-blur-md text-white text-[13px] font-semibold flex items-center gap-1.5 press"
+                    disabled={isSubmitting}
+                    onClick={() => setCroppingId(item.id)}
+                    aria-label="Crop photo"
+                    className="absolute bottom-1.5 left-1.5 w-7 h-7 rounded-full bg-black/55 text-white flex items-center justify-center press"
                   >
-                    <CropIcon className="w-3.5 h-3.5" /> Crop
+                    <CropIcon className="w-3.5 h-3.5" />
                   </button>
                 )}
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="h-9 px-3.5 rounded-full bg-black/50 backdrop-blur-md text-white text-[13px] font-semibold flex items-center gap-1.5 press"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" /> Replace
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setSelectedFile(null)}
+                  disabled={isSubmitting}
+                  onClick={() => removeItem(item.id)}
                   aria-label="Remove"
-                  className="w-9 h-9 rounded-full bg-black/50 backdrop-blur-md text-white flex items-center justify-center press"
+                  className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/55 text-white flex items-center justify-center press"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
+                {tileOverlay(item)}
               </div>
-            </>
-          ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => fileInputRef.current?.click()}
-              className="absolute inset-0 w-full flex flex-col items-center justify-center gap-4 text-center px-8 bg-gradient-to-b from-white to-[#F4F1EA] press"
-            >
-              <span className="w-20 h-20 rounded-full bg-[#2D4A3A] text-white flex items-center justify-center shadow-[0_12px_30px_rgba(45,74,58,0.3)]">
-                {isVideo ? <Video className="w-9 h-9" strokeWidth={1.6} /> : <Camera className="w-9 h-9" strokeWidth={1.6} />}
-              </span>
-              <span className="space-y-1">
-                <span className="block text-[18px] font-semibold text-[#1C2820]">
-                  {isVideo ? 'Record or choose a video' : 'Take or choose a photo'}
-                </span>
-                <span className="block text-[14px] text-[#1C2820]/50">
-                  {isVideo ? 'Clips up to about 45 seconds' : 'iPhone HEIC, JPG and PNG all work'}
-                </span>
-              </span>
-            </button>
-          )}
+            ))}
+            {canAddMore && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => libraryInputRef.current?.click()}
+                className="aspect-square rounded-[16px] border-2 border-dashed border-[#2D4A3A]/25 bg-white text-[#2D4A3A] flex flex-col items-center justify-center gap-1 text-[12px] font-semibold press"
+              >
+                <Plus className="w-6 h-6" /> Add more
+              </button>
+            )}
+          </div>
+        )}
 
-          {isProcessing && (
-            <div className="absolute inset-0 bg-black/45 backdrop-blur-sm flex flex-col items-center justify-center gap-3 text-white">
-              <Loader2 className="w-8 h-8 animate-spin" />
-              <span className="text-[14px] font-medium">
-                {compressProgress !== null
-                  ? `Shrinking your video… ${Math.round(compressProgress * 100)}%`
-                  : `Preparing your ${isVideo ? 'video' : 'photo'}…`}
-              </span>
-            </div>
-          )}
-        </div>
+        {/* Add more (after the first one) */}
+        {items.length > 0 && canAddMore && (
+          <div className="flex gap-2 -mt-2">
+            {hasCamera && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => cameraInputRef.current?.click()}
+                className="flex-1 h-11 rounded-2xl bg-white border border-[#1C2820]/10 text-[14px] font-semibold text-[#1C2820] flex items-center justify-center gap-2 press"
+              >
+                {isVideoMode ? <Video className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
+                {isVideoMode ? 'Record another' : 'Take another'}
+              </button>
+            )}
+            {single && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => libraryInputRef.current?.click()}
+                className="flex-1 h-11 rounded-2xl bg-white border border-[#1C2820]/10 text-[14px] font-semibold text-[#1C2820] flex items-center justify-center gap-2 press"
+              >
+                <Images className="w-4 h-4" /> Add more
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Name + message (iOS grouped list) */}
         <div className="rounded-[22px] bg-white border border-[#1C2820]/[0.08] divide-y divide-[#1C2820]/[0.07] overflow-hidden">
@@ -326,7 +515,9 @@ export default function UploadPage() {
               rows={3}
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
-              placeholder={`Add a message for ${currentEvent.title}…`}
+              placeholder={
+                items.length > 1 ? `Add a message (shown on all ${items.length})…` : `Add a message for ${currentEvent.title}…`
+              }
               className="w-full bg-transparent text-[16px] leading-relaxed text-[#1C2820] placeholder:text-[#1C2820]/35 focus:outline-none resize-none"
             />
           </label>
@@ -373,8 +564,8 @@ export default function UploadPage() {
             <Lock className="w-[18px] h-[18px]" />
           </span>
           <span className="flex-1 min-w-0">
-            <span className="block text-[15px] font-medium text-[#1C2820]">Only for the couple</span>
-            <span className="block text-[13px] text-[#1C2820]/50">Hidden from the gallery and big screen</span>
+            <span className="block text-[15px] font-medium text-[#1C2820]">Private: only you and the hosts</span>
+            <span className="block text-[13px] text-[#1C2820]/50">Hidden from other guests and the big screen</span>
           </span>
           {/* iOS-style switch */}
           <span
@@ -404,14 +595,16 @@ export default function UploadPage() {
               <>
                 <Loader2 className="w-5 h-5 animate-spin" /> Posting…
               </>
-            ) : isProcessing ? (
+            ) : preparing > 0 ? (
               <>
-                <Loader2 className="w-5 h-5 animate-spin" /> Preparing…
+                <Loader2 className="w-5 h-5 animate-spin" /> Preparing{items.length > 1 ? ` ${preparing} of ${items.length}` : ''}…
               </>
-            ) : selectedFile ? (
-              `Post ${selectedFile.type === 'video' ? 'video' : 'photo'}${isPrivate ? ' privately' : ''}`
+            ) : items.length > 0 ? (
+              postLabel
+            ) : isVideoMode ? (
+              'Choose a video'
             ) : (
-              `Choose a ${isVideo ? 'video' : 'photo'}`
+              'Choose a photo'
             )}
           </button>
         </div>

@@ -212,13 +212,13 @@ export default function VotePage() {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 md:gap-5">
           {contenders.map((item) => (
             <article
               key={item.id}
-              className="rounded-[28px] overflow-hidden bg-white border border-[#1C2820]/[0.06] shadow-[0_10px_40px_rgba(28,40,32,0.06)]"
+              className="flex flex-col rounded-[18px] md:rounded-[24px] overflow-hidden bg-white border border-[#1C2820]/[0.06] shadow-[0_6px_24px_rgba(28,40,32,0.06)]"
             >
-              <div className="relative aspect-[4/5] sm:aspect-square bg-black/5">
+              <div className="relative aspect-[4/5] bg-black/5">
                 {item.type === 'video' ? (
                   <video src={item.url} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-contain bg-black" />
                 ) : (
@@ -226,10 +226,12 @@ export default function VotePage() {
                 )}
               </div>
 
-              <div className="p-4 space-y-3">
-                <div>
-                  <p className="text-[16px] font-medium text-[#1C2820] leading-snug line-clamp-2">{item.caption && `“${item.caption}”`}</p>
-                  <p className="text-[13px] text-[#1C2820]/50 mt-1">{item.guestName}</p>
+              <div className="p-2.5 md:p-3.5 flex flex-col gap-2 flex-1">
+                <div className="flex-1 min-w-0">
+                  <p className="text-[13px] md:text-[14px] font-semibold text-[#1C2820] truncate">{item.guestName}</p>
+                  {item.caption && (
+                    <p className="text-[12px] md:text-[13px] text-[#1C2820]/55 leading-snug line-clamp-2 mt-0.5">“{item.caption}”</p>
+                  )}
                 </div>
 
                 {votingRound.isActive ? (
@@ -237,15 +239,15 @@ export default function VotePage() {
                     type="button"
                     onClick={() => handleVoteClick(item.id, item.votedByMe)}
                     aria-pressed={item.votedByMe}
-                    className={`w-full h-12 rounded-2xl text-[15px] font-semibold flex items-center justify-center gap-2 transition-colors press ${
+                    className={`w-full h-10 md:h-11 rounded-xl md:rounded-2xl text-[14px] md:text-[15px] font-semibold flex items-center justify-center gap-1.5 transition-colors press ${
                       item.votedByMe ? 'bg-[#2D4A3A] text-white' : 'bg-[#E9EFEA] text-[#2D4A3A]'
                     }`}
                   >
-                    {item.votedByMe ? <Check className="w-5 h-5" /> : <Heart className="w-5 h-5" />}
+                    {item.votedByMe ? <Check className="w-4 h-4 md:w-5 md:h-5" /> : <Heart className="w-4 h-4 md:w-5 md:h-5" />}
                     {item.votedByMe ? 'Voted' : 'Vote'}
                   </button>
                 ) : (
-                  <div className="w-full h-12 rounded-2xl bg-[#1C2820]/[0.04] text-[#1C2820]/45 text-[15px] font-medium flex items-center justify-center gap-2">
+                  <div className="w-full h-10 md:h-11 rounded-xl md:rounded-2xl bg-[#1C2820]/[0.04] text-[#1C2820]/45 text-[13px] md:text-[14px] font-medium flex items-center justify-center gap-1.5">
                     <Lock className="w-4 h-4" /> {item.votedByMe ? 'You voted' : 'Voting closed'}
                   </div>
                 )}

@@ -9,6 +9,8 @@ export interface MemoryItem {
   subCaption?: string;
   promptId: string;
   isPrivate: boolean;
+  /** Uploaded from this phone (a guest sees their own private photos; nobody else does) */
+  isMine?: boolean;
   votes: number;
   votedByMe?: boolean;
   timestamp: string;
