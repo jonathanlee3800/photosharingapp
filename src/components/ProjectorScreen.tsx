@@ -16,6 +16,7 @@ import { generateQrDataUrl } from '@/lib/qrHelper';
 import { formatPin } from '@/lib/pin';
 import SlideStage from '@/components/SlideStage';
 import ProjectorWinnerReveal from '@/components/ProjectorWinnerReveal';
+import ProjectorRoundCountdown from '@/components/ProjectorRoundCountdown';
 
 const CONTROLS_HIDE_MS = 1000;
 
@@ -32,9 +33,9 @@ export default function ProjectorScreen({ exitHref }: { exitHref?: string }) {
   const {
     currentEvent,
     isHostLoggedIn,
-    votingRound,
     publicMemories,
     activeSlideMemory: active,
+    slideNeighbours,
     spotlightId,
     floatingEmojis,
     cycleNextSlide,
@@ -43,7 +44,6 @@ export default function ProjectorScreen({ exitHref }: { exitHref?: string }) {
   } = useEvent();
 
   const canControl = isHostLoggedIn;
-  const roundTotalVotes = currentEvent.roundVoteTotal ?? 0;
 
   // Cinema Mode: when active, hides QR code, PIN and extra widgets to display ONLY photos & well-wishes
   const [isCleanMode, setIsCleanMode] = useState(false);
@@ -175,18 +175,6 @@ export default function ProjectorScreen({ exitHref }: { exitHref?: string }) {
           <span className="font-serif text-[18px] sm:text-[24px] font-medium tracking-tight text-[#1C2820] truncate drop-shadow-xs max-w-[55vw] sm:max-w-none">
             {currentEvent.title}
           </span>
-          <div className="flex items-center gap-2 sm:gap-3">
-            {votingRound.isActive ? (
-              <span className="h-7.5 sm:h-8.5 px-2.5 sm:px-3 rounded-full bg-white/90 backdrop-blur-xl border border-white/60 shadow-sm flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-[13px] font-medium text-[#2D4A3A]">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#2D4A3A] opacity-60" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#2D4A3A]" />
-                </span>
-                <span className="tabular-nums font-semibold">{roundTotalVotes}</span>
-                <span className="text-[#2D4A3A]/70">{roundTotalVotes === 1 ? 'vote' : 'votes'}</span>
-              </span>
-            ) : null}
-          </div>
         </div>
       )}
 
@@ -210,6 +198,7 @@ export default function ProjectorScreen({ exitHref }: { exitHref?: string }) {
           <SlideStage
             active={active}
             memories={publicMemories}
+            neighbours={slideNeighbours}
             showPeeks={true}
             pinned={Boolean(spotlightId) && active.id === spotlightId}
             onPrev={cyclePrevSlide}
@@ -373,6 +362,9 @@ export default function ProjectorScreen({ exitHref }: { exitHref?: string }) {
           </button>
         </div>
       </div>
+
+      {/* Live contest: announcement, countdown and final seconds */}
+      <ProjectorRoundCountdown />
 
       {/* Winner reveal when a contest round ends */}
       <ProjectorWinnerReveal />

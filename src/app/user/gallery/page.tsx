@@ -2,12 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Sparkles, Film, Trophy, Plus, Search, ChevronRight, X, Camera, Lock } from 'lucide-react';
+import { Sparkles, Film, Trophy, Plus, Search, ChevronRight, X, Camera, Lock, Trash2 } from 'lucide-react';
 import { useEvent } from '@/context/EventContext';
 import PhotoLightboxModal from '@/components/PhotoLightboxModal';
 import ScrollRow from '@/components/ScrollRow';
 import { useSearchPlaceholder } from '@/hooks/useSearchPlaceholder';
 import PhotoFrame from '@/components/PhotoFrame';
+import { useConfirm } from '@/components/ConfirmDialog';
 
 const REACTION_EMOJIS = ['❤️', '🥂', '✨', '😂', '🎉'];
 const PAGE_SIZE = 24;
@@ -24,7 +25,9 @@ export default function GalleryPage() {
     sendReaction,
     floatingEmojis,
     votingRound,
+    deleteMyMemory,
   } = useEvent();
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const [selectedPromptId, setSelectedPromptId] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -56,6 +59,18 @@ export default function GalleryPage() {
       ? activeSlideMemory
       : null;
   const roundPrompt = votingRound.isActive ? getPrompt(votingRound.promptId) : null;
+
+  // Guests can delete only the photos they uploaded from this phone
+  const deleteOwn = async (memory: { id: string; type: string }) => {
+    const ok = await confirm({
+      title: memory.type === 'video' ? 'Delete your video?' : 'Delete your photo?',
+      message: 'It will be removed from the gallery and the big screen for everyone. This can’t be undone.',
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
+    setLightboxIndex(null);
+    await deleteMyMemory(memory.id);
+  };
 
   const openMemory = (id: string) => {
     const idx = filtered.findIndex((m) => m.id === id);
@@ -296,14 +311,32 @@ export default function GalleryPage() {
                       <p className="text-[13px] font-semibold leading-tight truncate">{item.guestName}</p>
                       <p className="hidden md:block text-[12px] text-white/75 leading-snug line-clamp-1">{item.caption}</p>
                     </div>
-                    {item.isPrivate && (
-                      <span
-                        className="shrink-0 h-6 px-2 rounded-full bg-white/90 text-[#1C2820] text-[11px] font-semibold flex items-center gap-1"
-                        title="Only you and the hosts can see this"
-                      >
-                        <Lock className="w-3 h-3" /> Private
-                      </span>
-                    )}
+                    <div className="shrink-0 flex items-center gap-1.5">
+                      {item.isPrivate && (
+                        <span
+                          className="h-6 px-2 rounded-full bg-white/90 text-[#1C2820] text-[11px] font-semibold flex items-center gap-1"
+                          title="Only you and the hosts can see this"
+                        >
+                          <Lock className="w-3 h-3" /> Private
+                        </span>
+                      )}
+                      {/* Only on photos this phone uploaded: tap, confirm, gone */}
+                      {item.isMine && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteOwn(item);
+                          }}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          aria-label="Delete your photo"
+                          title="Delete your photo"
+                          className="w-8 h-8 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center hover:bg-[#B3261E] active:scale-90 transition-all"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -371,6 +404,7 @@ export default function GalleryPage() {
           onDownload={downloadSingle}
         />
       )}
+      {confirmDialog}
     </div>
   );
 }

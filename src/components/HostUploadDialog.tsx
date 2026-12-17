@@ -288,6 +288,34 @@ export default function HostUploadDialog({
             />
           ))}
 
+          {/* Photo Tag: first, same as the guest page */}
+          <div className="space-y-1.5">
+            <div>
+              <span className="block text-xs font-bold uppercase tracking-wide text-[#1C2820]">Photo Tag</span>
+              <p className="text-[11px] text-[#1C2820]/60 font-medium mt-0.5">Select which tag this belongs to</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {prompts.map((p) => {
+                const active = promptId === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => setPromptId(p.id)}
+                    aria-pressed={active}
+                    className={`max-w-full px-3.5 py-2 rounded-[18px] text-xs leading-snug font-semibold flex items-center gap-1.5 text-left transition-colors ${
+                      active ? 'bg-[#2D4A3A] text-white' : 'bg-[#FAF8F5] border border-[#1C2820]/12 text-[#1C2820]/75 hover:bg-[#E9EFEA]'
+                    }`}
+                  >
+                    <span className="shrink-0">{active ? <Check className="w-3.5 h-3.5" /> : p.icon}</span>
+                    <span className="min-w-0">{p.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Photo / Video (phones and tablets): same as the guest page */}
           {hasCamera && (
             <div role="tablist" aria-label="Media type" className="grid grid-cols-2 p-1 rounded-[14px] bg-[#1C2820]/[0.06]">
@@ -458,34 +486,6 @@ export default function HostUploadDialog({
               )}
             </div>
           )}
-
-          {/* Photo Tag */}
-          <div className="space-y-1.5">
-            <div>
-              <span className="block text-xs font-bold uppercase tracking-wide text-[#1C2820]">Photo Tag</span>
-              <p className="text-[11px] text-[#1C2820]/60 font-medium mt-0.5">Select which tag this belongs to</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {prompts.map((p) => {
-                const active = promptId === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    disabled={uploading}
-                    onClick={() => setPromptId(p.id)}
-                    aria-pressed={active}
-                    className={`px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-                      active ? 'bg-[#2D4A3A] text-white' : 'bg-[#FAF8F5] border border-[#1C2820]/12 text-[#1C2820]/75 hover:bg-[#E9EFEA]'
-                    }`}
-                  >
-                    {active ? <Check className="w-3.5 h-3.5" /> : <span>{p.icon}</span>}
-                    {p.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
           {/* Caption */}
           <div className="space-y-2">

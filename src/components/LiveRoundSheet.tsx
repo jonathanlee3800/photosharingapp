@@ -103,7 +103,7 @@ export default function LiveRoundSheet() {
   // Celebrate when the winners appear
   useEffect(() => {
     if (!revealPromptId) return;
-    const colors = ['#2D4A3A', '#74A886', '#F5C451', '#FAF8F5'];
+    const colors = ['#2D4A3A', '#74A886', '#9BC4A8', '#FAF8F5'];
     const t1 = setTimeout(() => {
       try {
         confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 }, colors, zIndex: 90 });
@@ -258,7 +258,7 @@ function WinnerReveal({ promptId, onClose }: { promptId: string; onClose: () => 
           {/* Header */}
           <div className="flex items-start gap-3">
             <div className="flex-1 min-w-0 space-y-2">
-              <span className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-[#F5C451] text-[#1C2820] text-[12px] font-bold">
+              <span className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-[#2D4A3A] text-white text-[12px] font-bold">
                 <Trophy className="w-3.5 h-3.5" /> {winners.length === 0 ? 'Round closed' : isTie ? "It's a tie!" : 'And the winner is…'}
               </span>
               <h2 id="winner-title" className="font-serif text-[32px] md:text-[38px] leading-[1.05] font-medium tracking-tight text-[#1C2820]">
@@ -285,14 +285,14 @@ function WinnerReveal({ promptId, onClose }: { promptId: string; onClose: () => 
               {/* Winner(s) */}
               <div className={isTie ? 'grid grid-cols-2 gap-3' : ''}>
                 {winners.map((w) => (
-                  <figure key={w.id} className="rounded-[24px] overflow-hidden bg-white border-2 border-[#F5C451] shadow-[0_12px_40px_rgba(245,196,81,0.25)]">
+                  <figure key={w.id} className="rounded-[24px] overflow-hidden bg-white border-2 border-[#2D4A3A] shadow-[0_12px_40px_rgba(45,74,58,0.25)]">
                     <div className={`relative bg-black/5 ${isTie ? 'aspect-square' : 'aspect-[4/5] max-h-[48dvh] w-full'}`}>
                       {w.type === 'video' ? (
                         <video src={w.url} muted playsInline autoPlay loop className="absolute inset-0 w-full h-full object-contain bg-black" />
                       ) : (
                         <PhotoFrame src={w.url} alt={w.caption} />
                       )}
-                      <span className="absolute top-3 left-3 h-8 px-3 rounded-full bg-[#F5C451] text-[#1C2820] text-[13px] font-bold flex items-center gap-1 shadow-md">
+                      <span className="absolute top-3 left-3 h-8 px-3 rounded-full bg-[#2D4A3A] text-white text-[13px] font-bold flex items-center gap-1 shadow-md">
                         🏆 Winner
                       </span>
                     </div>

@@ -286,6 +286,35 @@ export default function UploadPage() {
           <p className="text-[15px] text-[#1C2820]/55 mt-1.5">It’ll appear in the live gallery and on the big screen.</p>
         </div>
 
+        {/* Photo Tag: first, so guests pick the contest category before choosing photos */}
+        {prompts.length > 0 && (
+          <div className="space-y-2">
+            <div className="px-1">
+              <p className="text-[13px] font-bold uppercase tracking-[0.08em] text-[#1C2820]/60">Photo Tag</p>
+              <p className="text-xs text-[#1C2820]/50 font-medium mt-0.5">Pick the tag that best fits your photo</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {prompts.map((p) => {
+                const active = promptId === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setPromptId(p.id)}
+                    aria-pressed={active}
+                    className={`min-h-10 max-w-full py-2 px-4 rounded-[20px] text-[14px] leading-snug font-medium flex items-center gap-1.5 text-left transition-colors press ${
+                      active ? 'bg-[#2D4A3A] text-white' : 'bg-white border border-[#1C2820]/10 text-[#1C2820]/75'
+                    }`}
+                  >
+                    <span className="shrink-0">{active ? <Check className="w-4 h-4" /> : p.icon}</span>
+                    <span className="min-w-0">{p.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Photo / Video: chooses what the camera and library buttons pick */}
         <div role="tablist" aria-label="Media type" className="grid grid-cols-2 p-1 rounded-[14px] bg-[#1C2820]/[0.06]">
           {(
@@ -522,35 +551,6 @@ export default function UploadPage() {
             />
           </label>
         </div>
-
-        {/* Photo Tag */}
-        {prompts.length > 0 && (
-          <div className="space-y-2">
-            <div className="px-1">
-              <p className="text-[13px] font-bold uppercase tracking-[0.08em] text-[#1C2820]/60">Photo Tag</p>
-              <p className="text-xs text-[#1C2820]/50 font-medium mt-0.5">Pick the tag that best fits your photo</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {prompts.map((p) => {
-                const active = promptId === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setPromptId(p.id)}
-                    aria-pressed={active}
-                    className={`h-10 px-4 rounded-full text-[14px] font-medium flex items-center gap-1.5 transition-colors press ${
-                      active ? 'bg-[#2D4A3A] text-white' : 'bg-white border border-[#1C2820]/10 text-[#1C2820]/75'
-                    }`}
-                  >
-                    {active ? <Check className="w-4 h-4" /> : <span>{p.icon}</span>}
-                    {p.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
 
         {/* Private toggle */}
         <button

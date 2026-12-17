@@ -10,7 +10,6 @@ import {
   Download,
   ArrowRight,
   Loader2,
-  Sparkles,
   QrCode,
   X,
 } from 'lucide-react';
@@ -93,14 +92,6 @@ export default function HomePage() {
         {/* SECTION 1: HERO & TRUST HIGHLIGHTS                        */}
         {/* ========================================================= */}
         <section className="pt-12 sm:pt-20 md:pt-24 pb-8 sm:pb-12 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto text-center">
-          {/* Apple Pill Badge */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#1C2820]/[0.08] shadow-[0_2px_10px_rgba(45,74,58,0.06)] mb-6 animate-fade-up">
-            <Sparkles className="w-4 h-4 text-[#2D4A3A]" />
-            <span className="text-[12px] font-semibold tracking-wide text-[#1C2820]/80">
-              Modern Wedding Photo Sharing & Live Experience
-            </span>
-          </div>
-
           {/* Headline */}
           <h1 className="font-serif text-4xl sm:text-6xl md:text-7xl font-medium tracking-tight text-[#1C2820] leading-[1.08] max-w-4xl mx-auto animate-fade-up">
             Every perspective of your day, gathered into one story.

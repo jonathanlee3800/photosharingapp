@@ -295,7 +295,7 @@ export default function HostOverviewPage() {
                   <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span> LIVE
                 </span>
               ) : votingRound.isOpen ? (
-                <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold uppercase tracking-wider shrink-0 mt-1">TIME’S UP</span>
+                <span className="px-2.5 py-1 rounded-full bg-[#E9EFEA] text-[#2D4A3A] text-[10px] font-bold uppercase tracking-wider shrink-0 mt-1">TIME’S UP</span>
               ) : (
                 <span className="px-2.5 py-1 rounded-full bg-[#1C2820]/10 text-[#1C2820]/60 text-[10px] font-bold uppercase tracking-wider shrink-0 mt-1">CLOSED</span>
               )}

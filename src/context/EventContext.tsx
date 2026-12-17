@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 
-import React, { createContext, useContext, useState, useEffect, useRef, ReactNode, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode, useCallback, useMemo } from 'react';
 import {
   INITIAL_MEMORIES,
   INITIAL_PROMPTS,
@@ -23,6 +23,7 @@ import {
   uploadMediaToR2,
 } from '@/lib/mediaUpload';
 import { reactionsChannelName, sendReactionToProjector } from '@/lib/reactions';
+import { planSlideshow } from '@/lib/slideshow';
 
 export interface FloatingEmoji {
   id: number;
@@ -141,11 +142,19 @@ interface EventContextType {
   refreshPosts: () => Promise<void>;
   deleteMemory: (memoryId: string) => Promise<void>;
   deleteMultipleMemories: (ids: string[]) => Promise<void>;
+  /** Guest: deletes a photo this phone uploaded (the server checks it's theirs) */
+  deleteMyMemory: (memoryId: string) => Promise<boolean>;
 
   // Slideshow & Spotlight
   spotlightId: string | null;
   setSpotlightId: (id: string | null) => void;
-  currentSlideIdx: number;
+  /** The photos either side of the one on show, in the order every screen plays them */
+  slideNeighbours: {
+    prev2: MemoryItem | null;
+    prev: MemoryItem | null;
+    next: MemoryItem | null;
+    next2: MemoryItem | null;
+  };
   /** Pins the photo on screen, or unpins and carries on (the one way to hold the slideshow) */
   togglePinCurrent: () => void;
   activeSlideMemory: MemoryItem;
@@ -461,6 +470,21 @@ export function EventProvider({ children }: { children: ReactNode }) {
     },
     [loadEvent]
   );
+
+  // Hosts never load their event through the guest lookup, which is where guest screens learn the
+  // server's time. Ask once, so the host's round timer and slideshow skips use the server's clock too.
+  const hostClockEventId = hostUser && isUuid(currentEventId) ? currentEventId : '';
+  useEffect(() => {
+    if (!hostClockEventId || !isSupabaseConfigured() || bestClockSampleMsRef.current !== Infinity) return;
+    const startedAt = Date.now();
+    supabase.rpc('get_event_for_guest', { p_code: hostClockEventId }).then(({ data }) => {
+      const finishedAt = Date.now();
+      if (data?.server_now && finishedAt - startedAt < bestClockSampleMsRef.current) {
+        bestClockSampleMsRef.current = finishedAt - startedAt;
+        setClockOffsetMs(new Date(data.server_now).getTime() + (finishedAt - startedAt) / 2 - finishedAt);
+      }
+    });
+  }, [hostClockEventId]);
 
   // Identity used for "one vote per person per post": the host's auth id, else this browser's guest id
   const voterIdRef = useRef('');
@@ -837,6 +861,8 @@ export function EventProvider({ children }: { children: ReactNode }) {
                 votes: row.votes_count === undefined ? m.votes : incoming.votes,
                 // Keep this viewer's own vote state
                 votedByMe: m.votedByMe,
+                // Feed messages don't say whose photo it is; keep what this screen already knows
+                isMine: row.is_mine === undefined ? m.isMine : incoming.isMine,
               }
             : m
         );
@@ -948,16 +974,18 @@ export function EventProvider({ children }: { children: ReactNode }) {
 
   // Live Voting round, derived from the event row (kept in sync for everyone via Realtime)
   const votingEndsAt = currentEvent.votingEndsAt || null;
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [, setVotingTick] = useState(0);
   useEffect(() => {
-    // Tick once a second only while a timed round is open, so countdowns and expiry update
+    // Re-render once a second only while a timed round is open, so countdowns and expiry update
     if (!currentEvent.votingOpen || !votingEndsAt) return;
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    const timer = setInterval(() => setVotingTick((n) => n + 1), 1000);
     return () => clearInterval(timer);
   }, [currentEvent.votingOpen, votingEndsAt]);
 
+  // Read fresh on every render (never a time saved earlier, which made a new round start a few seconds off),
+  // and on the server's clock, so a phone or projector whose clock is wrong still shows the real time left
   const secondsLeft = votingEndsAt
-    ? Math.max(0, Math.ceil((new Date(votingEndsAt).getTime() - nowMs) / 1000))
+    ? Math.max(0, Math.ceil((new Date(votingEndsAt).getTime() - (Date.now() + clockOffsetMs)) / 1000))
     : null;
   // A timed round closes itself when its timer runs out, with no host action or database write needed:
   // every screen works it out from the saved end time, and the server already refuses late votes.
@@ -990,38 +1018,57 @@ export function EventProvider({ children }: { children: ReactNode }) {
   // Shared slideshow: every screen works out the same position from the server's clock, so a playing
   // slideshow stays in step with no messages. Only the host's skip changes the event.
   // There is no pause: holding a photo is done by pinning it, so guests see one clear "Pinned" state.
+  // The order and the new-photo queue live in lib/slideshow: new uploads never shift the loop.
   const slideAnchorIndex = currentEvent.slideshowAnchorIndex || 0;
   const slideAnchorMs = currentEvent.slideshowAnchorAt ? new Date(currentEvent.slideshowAnchorAt).getTime() : 0;
-  const computeSlidePosition = useCallback(
-    () => slideAnchorIndex + Math.floor((Date.now() + clockOffsetMs - slideAnchorMs) / SLIDE_MS),
-    [slideAnchorIndex, slideAnchorMs, clockOffsetMs]
+  const slideItemsKey = publicMemories.map((m) => `${m.id}@${m.createdAt || ''}`).join('|');
+  const slidePlan = useMemo(
+    () =>
+      planSlideshow(
+        publicMemories.map((m) => ({ id: m.id, t: m.createdAt ? Date.parse(m.createdAt) : 0 })),
+        slideAnchorMs,
+        slideAnchorIndex,
+        SLIDE_MS
+      ),
+    // publicMemories is a new array every render; the key says when its photos really changed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [slideItemsKey, slideAnchorMs, slideAnchorIndex]
   );
-  const [slidePosition, setSlidePosition] = useState(0);
+  const planAnchorMs = slidePlan.anchorMs;
+  const computeSlideNumber = useCallback(
+    () => Math.floor((Date.now() + clockOffsetMs - planAnchorMs) / SLIDE_MS),
+    [planAnchorMs, clockOffsetMs]
+  );
+  const [, setSlideTick] = useState(0);
   const slideCount = publicMemories.length;
   useEffect(() => {
-    setSlidePosition(computeSlidePosition());
     if (slideCount === 0) return;
     let timer: ReturnType<typeof setTimeout>;
     const scheduleNext = () => {
       // Wake exactly when the next slide is due, rather than counting from when this screen opened
-      const intoSlide = ((Date.now() + clockOffsetMs - slideAnchorMs) % SLIDE_MS + SLIDE_MS) % SLIDE_MS;
+      const intoSlide = ((Date.now() + clockOffsetMs - planAnchorMs) % SLIDE_MS + SLIDE_MS) % SLIDE_MS;
       timer = setTimeout(() => {
-        setSlidePosition(computeSlidePosition());
+        setSlideTick((n) => n + 1);
         scheduleNext();
       }, SLIDE_MS - intoSlide + 5);
     };
     scheduleNext();
     return () => clearTimeout(timer);
-  }, [computeSlidePosition, slideCount, clockOffsetMs, slideAnchorMs]);
+  }, [slideCount, clockOffsetMs, planAnchorMs]);
   // Worked out fresh on every render (the timer above only triggers the re-render), so a skip or
   // unpin shows the new photo straight away, never one frame of the old position first
-  const livePosition = slideCount > 0 ? computeSlidePosition() : slidePosition;
-  const currentSlideIdx = slideCount > 0 ? ((livePosition % slideCount) + slideCount) % slideCount : 0;
+  const slideNumber = slideCount > 0 ? computeSlideNumber() : 0;
+  const slideIds = useMemo(
+    () => [-2, -1, 0, 1, 2].map((d) => slidePlan.idAt(slideNumber + d)),
+    [slidePlan, slideNumber]
+  );
+  const memoryById = (id: string | null) => (id ? publicMemories.find((m) => m.id === id) || null : null);
 
   // Host only: save a new position (the database's rules refuse anyone else, and it reaches every screen)
-  const saveSlideshow = (position: number): PromiseLike<void> => {
-    const anchorAt = new Date(Date.now() + clockOffsetMs).toISOString();
-    const anchorIndex = slideCount > 0 ? ((position % slideCount) + slideCount) % slideCount : 0;
+  const saveSlideshow = (photoId: string | null): PromiseLike<void> => {
+    const anchorAtMs = Date.now() + clockOffsetMs;
+    const anchorAt = new Date(anchorAtMs).toISOString();
+    const anchorIndex = photoId ? slidePlan.indexForAnchor(photoId, anchorAtMs) : 0;
     const patch = { slideshowAnchorAt: anchorAt, slideshowAnchorIndex: anchorIndex };
     setEvents((prev) => prev.map((ev) => (ev.id === currentEvent.id ? { ...ev, ...patch } : ev)));
     if (!isSupabaseConfigured() || !isUuid(currentEvent.id)) return Promise.resolve();
@@ -1039,9 +1086,32 @@ export function EventProvider({ children }: { children: ReactNode }) {
   };
 
 
+  const pinnedMemory = eventMemories.find((m) => m.id === spotlightId && !m.isPrivate) || null;
+  // Neighbours in the loop of a pinned photo: where the arrows go from it
+  const pinnedNeighbour = (delta: number): string | null => {
+    const order = slidePlan.order;
+    const i = pinnedMemory ? order.indexOf(pinnedMemory.id) : -1;
+    if (i < 0 || order.length < 2) return null;
+    return order[(((i + delta) % order.length) + order.length) % order.length];
+  };
+  // The photos either side of the one on show, as every screen will play them
+  const slideNeighbours = pinnedMemory
+    ? {
+        prev2: memoryById(pinnedNeighbour(-2)),
+        prev: memoryById(pinnedNeighbour(-1)),
+        next: memoryById(pinnedNeighbour(1)),
+        next2: memoryById(pinnedNeighbour(2)),
+      }
+    : {
+        prev2: memoryById(slideIds[0]),
+        prev: memoryById(slideIds[1]),
+        next: memoryById(slideIds[3]),
+        next2: memoryById(slideIds[4]),
+      };
+
   const activeSlideMemory =
-    eventMemories.find((m) => m.id === spotlightId && !m.isPrivate) ||
-    publicMemories[currentSlideIdx % Math.max(1, publicMemories.length)] ||
+    pinnedMemory ||
+    memoryById(slideIds[2]) ||
     eventMemories[0] || {
       id: 'empty',
       guestName: 'Memory Aisle',
@@ -1485,10 +1555,10 @@ export function EventProvider({ children }: { children: ReactNode }) {
       triggerToast('Select a photo tag for the contest first');
       return;
     }
-    const endsAt = durationMinutes ? new Date(Date.now() + durationMinutes * 60_000).toISOString() : null;
+    // On the server's clock, so a host phone with a wrong clock still runs the round for the full time
+    const endsAt = durationMinutes ? new Date(Date.now() + clockOffsetMs + durationMinutes * 60_000).toISOString() : null;
     const patch = { votingOpen: true, votingEndsAt: endsAt, votingPromptId: promptId, votingClosedAt: null };
     setEvents((prev) => prev.map((ev) => (ev.id === currentEvent.id ? { ...ev, ...patch } : ev)));
-    setNowMs(Date.now());
     const durationDescription = durationMinutes
       ? durationMinutes === 1
         ? 'Guests can vote for 1 minute'
@@ -1979,11 +2049,10 @@ export function EventProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // Unpins and carries on from `position`, by default the pinned photo itself, so nothing jumps.
+  // Unpins and carries on from photo `targetId`, by default the pinned photo itself, so nothing jumps.
   // The slideshow is moved first and the pin released after, so every screen changes exactly once.
-  const unpinAt = async (position?: number) => {
-    const pinnedIndex = spotlightId ? publicMemories.findIndex((m) => m.id === spotlightId) : -1;
-    const target = position ?? (pinnedIndex >= 0 ? pinnedIndex : computeSlidePosition());
+  const unpinAt = async (targetId?: string | null) => {
+    const target = targetId ?? pinnedMemory?.id ?? slideIds[2];
     setSpotlightId(null);
     const moved = saveSlideshow(target);
     triggerToast('Slideshow resumed', 'Live screens are rolling through memories again');
@@ -2018,11 +2087,11 @@ export function EventProvider({ children }: { children: ReactNode }) {
   // From a pinned photo, the arrows step to the photo next to it (and release the pin) in one move
   const stepSlide = (delta: number) => {
     if (spotlightId) {
-      const pinnedIndex = publicMemories.findIndex((m) => m.id === spotlightId);
-      unpinAt((pinnedIndex >= 0 ? pinnedIndex : computeSlidePosition()) + delta);
+      unpinAt(pinnedNeighbour(delta) ?? slideIds[2]);
       return;
     }
-    saveSlideshow(computeSlidePosition() + delta);
+    const target = delta > 0 ? slideIds[3] : slideIds[1];
+    if (target) saveSlideshow(target);
   };
   const cycleNextSlide = () => stepSlide(1);
   const cyclePrevSlide = () => stepSlide(-1);
@@ -2085,6 +2154,37 @@ export function EventProvider({ children }: { children: ReactNode }) {
         console.warn('deleteMemory db error:', e);
         undo(hostErrorHint(e));
       }
+    }
+  };
+
+  // A guest deletes a photo they uploaded. The server checks it really is theirs (by this phone's id).
+  const deleteMyMemory = async (memoryId: string): Promise<boolean> => {
+    const removed = memories.find((m) => m.id === memoryId);
+    if (!removed?.isMine) return false;
+    setMemories((prev) => prev.filter((m) => m.id !== memoryId));
+    const undo = (reason?: string) => {
+      setMemories((prev) => (prev.some((m) => m.id === memoryId) ? prev : [removed, ...prev]));
+      triggerToast('Couldn’t delete your photo', reason || 'Please check your connection and try again');
+      return false;
+    };
+    if (!isSupabaseConfigured() || !isUuid(memoryId)) {
+      triggerToast('Photo deleted');
+      return true;
+    }
+    try {
+      const res = await fetch('/api/delete-my-posts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ postIds: [memoryId], viewerId: ensureVoterId() }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) return undo();
+      if (!body?.deleted) return undo('Only the phone that uploaded a photo can delete it');
+      triggerToast('Photo deleted', 'Removed from the gallery and the big screen');
+      return true;
+    } catch (e) {
+      console.warn('deleteMyMemory error:', e);
+      return undo();
     }
   };
 
@@ -2196,9 +2296,10 @@ export function EventProvider({ children }: { children: ReactNode }) {
         refreshPosts,
         deleteMemory,
         deleteMultipleMemories,
+        deleteMyMemory,
         spotlightId,
         setSpotlightId,
-        currentSlideIdx,
+        slideNeighbours,
         togglePinCurrent,
         activeSlideMemory,
         cycleNextSlide,

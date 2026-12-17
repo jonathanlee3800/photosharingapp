@@ -134,7 +134,7 @@ export default function HostRoundPage() {
                     <article
                       key={item.id}
                       className={`rounded-3xl overflow-hidden bg-white border shadow-sm ${
-                        leading ? 'border-[#F5C451] ring-1 ring-[#F5C451]' : 'border-[#1C2820]/10'
+                        leading ? 'border-[#2D4A3A] ring-1 ring-[#2D4A3A]' : 'border-[#1C2820]/10'
                       }`}
                     >
                       <div className="relative aspect-square bg-black/5">
@@ -145,7 +145,7 @@ export default function HostRoundPage() {
                         )}
                         <span
                           className={`absolute top-3 left-3 h-8 min-w-8 px-2.5 rounded-full text-[13px] font-bold flex items-center justify-center ${
-                            leading ? 'bg-[#F5C451] text-[#1C2820]' : 'bg-black/45 backdrop-blur-md text-white'
+                            leading ? 'bg-[#2D4A3A] text-white' : 'bg-black/45 backdrop-blur-md text-white'
                           }`}
                         >
                           {leading && hasResults ? 'Winner' : `#${rank}`}

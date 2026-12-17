@@ -77,7 +77,7 @@ export default function ProjectorWinnerReveal() {
   // Confetti from both sides, twice, when the winner appears
   useEffect(() => {
     if (phase !== 'reveal' || winners.length === 0) return;
-    const colors = ['#2D4A3A', '#74A886', '#F5C451', '#FFFFFF'];
+    const colors = ['#2D4A3A', '#74A886', '#9BC4A8', '#FFFFFF'];
     const burst = () => {
       try {
         confetti({ particleCount: 140, spread: 100, startVelocity: 55, origin: { y: 0.65 }, colors, zIndex: 200 });
@@ -121,7 +121,7 @@ export default function ProjectorWinnerReveal() {
 
       {phase === 'drumroll' ? (
         <div className="relative h-full flex flex-col items-center justify-center text-center px-[6vw]">
-          <span className="inline-flex items-center gap-[1vmin] h-[5.5vmin] min-h-8 px-[2.4vmin] rounded-full bg-[#F5C451] text-[#1C2820] text-[clamp(13px,2.2vmin,26px)] font-bold animate-fade-up">
+          <span className="inline-flex items-center gap-[1vmin] h-[5.5vmin] min-h-8 px-[2.4vmin] rounded-full bg-[#2D4A3A] text-white text-[clamp(13px,2.2vmin,26px)] font-bold animate-fade-up">
             <Trophy className="w-[2.6vmin] h-[2.6vmin] min-w-4 min-h-4" /> Contest results
           </span>
           <h1
@@ -153,7 +153,7 @@ export default function ProjectorWinnerReveal() {
       ) : isTie ? (
         <div className="relative h-full flex flex-col items-center justify-center px-[4vw] py-[4vh] gap-[3vh]">
           <div className="text-center animate-fade-up">
-            <span className="inline-flex items-center gap-[1vmin] h-[5vmin] min-h-8 px-[2.4vmin] rounded-full bg-[#F5C451] text-[clamp(13px,2.2vmin,26px)] font-bold">
+            <span className="inline-flex items-center gap-[1vmin] h-[5vmin] min-h-8 px-[2.4vmin] rounded-full bg-[#2D4A3A] text-white text-[clamp(13px,2.2vmin,26px)] font-bold">
               🏆 It&apos;s a tie!
             </span>
             <h1 className="mt-[1.6vh] font-serif text-[clamp(28px,6vmin,84px)] leading-[1.05] font-medium tracking-tight">
@@ -167,7 +167,7 @@ export default function ProjectorWinnerReveal() {
                 className="flex-1 max-w-[42vw] min-w-0 flex flex-col animate-fade-up"
                 style={{ animationDelay: `${200 + i * 150}ms` }}
               >
-                <div className="relative flex-1 min-h-0 rounded-[3vmin] overflow-hidden border-[0.5vmin] border-[#F5C451] shadow-[0_20px_60px_rgba(245,196,81,0.3)] bg-black/5">
+                <div className="relative flex-1 min-h-0 rounded-[3vmin] overflow-hidden border-[0.5vmin] border-[#2D4A3A] shadow-[0_20px_60px_rgba(45,74,58,0.3)] bg-black/5">
                   {w.type === 'video' ? (
                     <video src={w.url} muted playsInline autoPlay loop className="absolute inset-0 w-full h-full object-contain bg-black" />
                   ) : (
@@ -189,7 +189,7 @@ export default function ProjectorWinnerReveal() {
         <div className="relative h-full flex flex-col landscape:flex-row items-center justify-center gap-[4vmin] px-[5vw] py-[5vh]">
           {/* The winning photo, whole */}
           <div
-            className="relative shrink-0 w-[min(88vw,52vh)] landscape:w-[min(52vw,66vh)] aspect-[4/5] rounded-[3.5vmin] overflow-hidden border-[0.6vmin] border-[#F5C451] shadow-[0_30px_90px_rgba(245,196,81,0.35)] bg-black/5 animate-fade-up"
+            className="relative shrink-0 w-[min(88vw,52vh)] landscape:w-[min(52vw,66vh)] aspect-[4/5] rounded-[3.5vmin] overflow-hidden border-[0.6vmin] border-[#2D4A3A] shadow-[0_30px_90px_rgba(45,74,58,0.35)] bg-black/5 animate-fade-up"
             style={{ animationDuration: '800ms' }}
           >
             {hero.type === 'video' ? (
@@ -202,7 +202,7 @@ export default function ProjectorWinnerReveal() {
           {/* Who won */}
           <div className="min-w-0 max-w-[88vw] landscape:max-w-[36vw] text-center landscape:text-left">
             <div className="animate-fade-up" style={{ animationDelay: '300ms' }}>
-              <span className="inline-flex items-center gap-[1vmin] h-[5.5vmin] min-h-8 px-[2.4vmin] rounded-full bg-[#F5C451] text-[clamp(13px,2.2vmin,26px)] font-bold">
+              <span className="inline-flex items-center gap-[1vmin] h-[5.5vmin] min-h-8 px-[2.4vmin] rounded-full bg-[#2D4A3A] text-white text-[clamp(13px,2.2vmin,26px)] font-bold">
                 🏆 Winner · {prompt.icon} {prompt.label}
               </span>
             </div>

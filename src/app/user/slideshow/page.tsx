@@ -18,6 +18,7 @@ export default function SlideshowPage() {
   const {
     publicMemories,
     activeSlideMemory: liveActive,
+    slideNeighbours,
     spotlightId,
     votingRound,
     floatingEmojis,
@@ -180,6 +181,7 @@ export default function SlideshowPage() {
           <SlideStage
             active={active}
             memories={publicMemories}
+            neighbours={isLiveSync ? slideNeighbours : undefined}
             showPeeks={true}
             pinned={Boolean(spotlightId) && active.id === spotlightId}
             onPrev={handlePrev}

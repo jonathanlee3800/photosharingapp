@@ -84,9 +84,12 @@ export default function SlideStage({
   pinned = false,
   onPrev,
   onNext,
+  neighbours,
 }: {
   active: MemoryItem;
   memories: MemoryItem[];
+  /** The side photos to show, when they are not simply the list neighbours (the live slideshow's order) */
+  neighbours?: { prev2: MemoryItem | null; prev: MemoryItem | null; next: MemoryItem | null; next2: MemoryItem | null };
   rounded?: string;
   showPeeks?: boolean;
   /** The host has pinned this photo: shows a pin badge on it */
@@ -128,25 +131,23 @@ export default function SlideStage({
     return () => clearTimeout(timer);
   }, [active.id]);
 
-  // Preload next and previous images in memory so transitions are instantaneous
-  useEffect(() => {
-    if (memories.length < 2) return;
-    const index = memories.findIndex((m) => m.id === active.id);
-    const next = memories[(index + 1) % memories.length];
-    const prev = memories[(index - 1 + memories.length) % memories.length];
-    if (next?.type === 'photo') new Image().src = next.url;
-    if (prev?.type === 'photo') new Image().src = prev.url;
-  }, [active.id, memories]);
-
   const currentIndex = memories.findIndex((m) => m.id === active.id);
   const total = memories.length;
 
-  const prevMemory = total > 1 ? memories[(currentIndex - 1 + total) % total] : null;
-  const nextMemory = total > 1 ? memories[(currentIndex + 1) % total] : null;
+  // A side photo is never the one on show
+  const side = (m: MemoryItem | null | undefined) => (m && m.id !== active.id ? m : null);
+  const prevMemory = side(neighbours ? neighbours.prev : total > 1 ? memories[(currentIndex - 1 + total) % total] : null);
+  const nextMemory = side(neighbours ? neighbours.next : total > 1 ? memories[(currentIndex + 1) % total] : null);
 
   // Far peek cards: populated when at least 4 memories are available for infinite ribbon depth
-  const prevPrevMemory = total >= 4 ? memories[(currentIndex - 2 + total) % total] : null;
-  const nextNextMemory = total >= 4 ? memories[(currentIndex + 2) % total] : null;
+  const prevPrevMemory = total >= 4 ? side(neighbours ? neighbours.prev2 : memories[(currentIndex - 2 + total) % total]) : null;
+  const nextNextMemory = total >= 4 ? side(neighbours ? neighbours.next2 : memories[(currentIndex + 2) % total]) : null;
+
+  // Preload next and previous images in memory so transitions are instantaneous
+  useEffect(() => {
+    if (nextMemory?.type === 'photo') new Image().src = nextMemory.url;
+    if (prevMemory?.type === 'photo') new Image().src = prevMemory.url;
+  }, [nextMemory?.id, prevMemory?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isHeroVertical = orientationMap[active.id] === 'vertical';
   const heroAspectClass = isHeroVertical ? 'aspect-[3/4]' : 'aspect-[4/3]';

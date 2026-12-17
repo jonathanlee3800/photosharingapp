@@ -10,6 +10,7 @@ import {
   ZoomOut,
   Sparkles,
   User,
+  Trash2,
 } from 'lucide-react';
 import { MemoryItem } from '@/lib/initialData';
 
@@ -22,6 +23,8 @@ interface PhotoLightboxModalProps {
   hasNext?: boolean;
   hasPrev?: boolean;
   onDownload?: (memory: MemoryItem) => void;
+  /** Shown only when given: deletes this photo (a guest's own photos) */
+  onDelete?: (memory: MemoryItem) => void;
   categoryLabel?: string;
   categoryIcon?: string;
   currentIndex?: number;
@@ -37,6 +40,7 @@ export default function PhotoLightboxModal({
   hasNext = false,
   hasPrev = false,
   onDownload,
+  onDelete,
   categoryLabel,
   categoryIcon = '🌿',
   currentIndex = 1,
@@ -129,6 +133,20 @@ export default function PhotoLightboxModal({
               title="Download photo"
             >
               <Download className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
+          )}
+
+          {/* Delete (only offered on the viewer's own photos) */}
+          {onDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(memory)}
+              className="h-10 px-3.5 rounded-full bg-white/10 hover:bg-[#B3261E]/80 active:scale-95 flex items-center gap-1.5 transition-all text-white/90 hover:text-white text-[13px] font-semibold"
+              title="Delete your photo"
+              aria-label="Delete your photo"
+            >
+              <Trash2 className="w-4 h-4 sm:w-5 sm:h-5" />
+              <span className="hidden sm:inline">Delete</span>
             </button>
           )}
 

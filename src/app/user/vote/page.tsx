@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Heart,
@@ -26,14 +26,44 @@ const formatCountdown = (seconds: number) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
 
+// A stable pseudo-random rank for a photo, so the shuffle doesn't change on every re-render
+const shuffleRank = (seed: string, id: string) => {
+  let h = 2166136261;
+  const s = seed + id;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+};
+
 export default function VotePage() {
-  const { currentEvent, publicMemories, votingRound, getPrompt, toggleVote } = useEvent();
+  const { currentEvent, publicMemories, votingRound, getPrompt, toggleVote, prompts, refreshPosts } = useEvent();
 
   const activePrompt = getPrompt(votingRound.promptId);
 
-  // The round's candidates: public photos in the contest category, in a fixed order
-  // (not re-sorted by votes, so photos don't jump around while people vote)
-  const contenders = publicMemories.filter((m) => m.promptId === votingRound.promptId);
+  // Each phone gets its own shuffle when it opens the page, so older photos aren't always last.
+  // It stays fixed while the page is open (photos don't jump around while people vote),
+  // and new entries land at random places instead of all at the top.
+  const [shuffleSeed] = useState(() => Math.random().toString(36).slice(2));
+  const contenders = publicMemories
+    .filter((m) => m.promptId === votingRound.promptId)
+    .sort((a, b) => shuffleRank(shuffleSeed, a.id) - shuffleRank(shuffleSeed, b.id));
+
+  // When a round ends, load the final votes (they're hidden while voting is open)
+  const closedAt = votingRound.closedAt;
+  useEffect(() => {
+    if (!votingRound.isOpen && closedAt) refreshPosts();
+  }, [votingRound.isOpen, closedAt, refreshPosts]);
+
+  // Results of the contests so far: every tag that has votes, the latest round first
+  const results = prompts
+    .map((p) => ({
+      prompt: p,
+      ranked: publicMemories.filter((m) => m.promptId === p.id && m.votes > 0).sort((a, b) => b.votes - a.votes),
+    }))
+    .filter((r) => r.ranked.length > 0)
+    .sort((a, b) => Number(b.prompt.id === votingRound.promptId) - Number(a.prompt.id === votingRound.promptId));
 
   const handleVoteClick = (id: string, alreadyVoted?: boolean) => {
     toggleVote(id);
@@ -43,12 +73,120 @@ export default function VotePage() {
         particleCount: 40,
         spread: 70,
         origin: { y: 0.7 },
-        colors: ['#2D4A3A', '#74A886', '#E9EFEA', '#F59E0B'],
+        colors: ['#2D4A3A', '#74A886', '#E9EFEA', '#9BC4A8'],
       });
     } catch (e) {}
   };
 
-  // No round running: explanatory waiting state following Apple UI guidelines
+  // No round running, but earlier contests have results: show them
+  if (!votingRound.isOpen && results.length > 0) {
+    return (
+      <div className="w-full max-w-4xl mx-auto px-4 md:px-8 pt-6 md:pt-10 pb-8 md:pb-16 space-y-8">
+        <header className="space-y-2 animate-fade-up">
+          <p className="text-[12px] uppercase tracking-[0.16em] font-semibold text-[#2D4A3A]/80 flex items-center gap-1.5">
+            <Trophy className="w-3.5 h-3.5" /> Contest results
+          </p>
+          <h1 className="font-serif text-[34px] md:text-[48px] leading-[1.05] font-medium tracking-tight text-[#1C2820]">
+            {results.length === 1 ? 'And the winner is…' : 'The winners so far'}
+          </h1>
+          <p className="text-[14px] md:text-[15px] text-[#1C2820]/55 flex items-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#74A886] shrink-0" />
+            The next contest opens right here when the hosts start it.
+          </p>
+        </header>
+
+        {results.map(({ prompt, ranked }, sectionIndex) => {
+          const top = ranked[0].votes;
+          const winners = ranked.filter((m) => m.votes === top);
+          const others = ranked.filter((m) => m.votes < top).slice(0, 9);
+          return (
+            <section
+              key={prompt.id}
+              className="space-y-3 animate-fade-up"
+              style={{ animationDelay: `${sectionIndex * 120}ms` }}
+              aria-label={`Results for ${prompt.label}`}
+            >
+              <h2 className="text-[18px] md:text-[20px] font-semibold text-[#1C2820] leading-snug">
+                {prompt.icon} {prompt.label}
+              </h2>
+
+              {/* Winner (or tied winners) */}
+              <div className={`grid gap-3 ${winners.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {winners.map((w) => (
+                  <article
+                    key={w.id}
+                    className="rounded-[22px] overflow-hidden bg-white border-2 border-[#2D4A3A] shadow-[0_12px_36px_rgba(45,74,58,0.22)]"
+                  >
+                    <div className={`relative bg-black/5 ${winners.length > 1 ? 'aspect-[4/5]' : 'aspect-[4/3] md:aspect-[16/10]'}`}>
+                      {w.type === 'video' ? (
+                        <video src={w.url} muted playsInline preload="metadata" controls className="absolute inset-0 w-full h-full object-contain bg-black" />
+                      ) : (
+                        <PhotoFrame src={w.url} alt={w.caption} />
+                      )}
+                      <span className="absolute top-2.5 left-2.5 h-8 px-3 rounded-full bg-[#2D4A3A] text-white text-[13px] font-bold flex items-center gap-1.5 shadow-sm">
+                        🏆 {winners.length > 1 ? 'Tied winner' : 'Winner'}
+                      </span>
+                    </div>
+                    <div className="p-3 md:p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[15px] md:text-[17px] font-semibold text-[#1C2820] truncate">{w.guestName}</p>
+                        {w.caption && <p className="text-[13px] text-[#1C2820]/55 line-clamp-1">“{w.caption}”</p>}
+                      </div>
+                      <span className="shrink-0 flex items-center gap-1 text-[15px] font-semibold text-[#2D4A3A] tabular-nums">
+                        <Heart className="w-4 h-4" fill="currentColor" /> {w.votes}
+                      </span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              {/* Everyone else with votes */}
+              {others.length > 0 && (
+                <ol className="rounded-[20px] bg-white border border-[#1C2820]/[0.06] divide-y divide-[#1C2820]/[0.06] overflow-hidden">
+                  {others.map((m) => {
+                    const place = ranked.filter((r) => r.votes > m.votes).length + 1;
+                    return (
+                      <li key={m.id} className="flex items-center gap-3 p-2.5 pr-4">
+                        <span className="w-7 text-center text-[14px] font-semibold text-[#1C2820]/50 tabular-nums shrink-0">
+                          {place === 2 ? '🥈' : place === 3 ? '🥉' : place}
+                        </span>
+                        {m.type === 'video' ? (
+                          <video src={m.url} muted playsInline preload="metadata" className="w-12 h-12 rounded-xl object-cover bg-black shrink-0" />
+                        ) : (
+                          <img src={m.url} alt="" loading="lazy" className="w-12 h-12 rounded-xl object-cover bg-black/5 shrink-0" />
+                        )}
+                        <p className="flex-1 min-w-0 text-[14px] font-medium text-[#1C2820] truncate">{m.guestName}</p>
+                        <span className="shrink-0 flex items-center gap-1 text-[14px] font-semibold text-[#2D4A3A] tabular-nums">
+                          <Heart className="w-3.5 h-3.5" fill="currentColor" /> {m.votes}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </section>
+          );
+        })}
+
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+          <Link
+            href={`/user/${currentEvent.id}/upload`}
+            className="w-full sm:w-auto h-12 px-6 rounded-2xl bg-[#2D4A3A] text-white text-[15px] font-semibold flex items-center justify-center gap-2 press"
+          >
+            <Camera className="w-4 h-4" /> Share a photo
+          </Link>
+          <Link
+            href={`/user/${currentEvent.id}/gallery`}
+            className="w-full sm:w-auto h-12 px-6 rounded-2xl bg-white border border-[#1C2820]/[0.10] text-[#1C2820] text-[15px] font-semibold flex items-center justify-center gap-2 press"
+          >
+            <ImageIcon className="w-4 h-4 text-[#1C2820]/60" /> Browse gallery
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // No round running and no results yet: explanatory waiting state following Apple UI guidelines
   if (!votingRound.isOpen) {
     return (
       <div className="min-h-[calc(100dvh-4rem)] flex flex-col items-center justify-center px-4 sm:px-6 py-12 sm:py-16 text-center animate-fade-up max-w-xl mx-auto">
@@ -101,7 +239,7 @@ export default function VotePage() {
 
             {/* Step 2 */}
             <div className="flex items-start gap-3.5">
-              <div className="w-9 h-9 rounded-xl bg-[#FAF0E6] text-[#A66038] flex items-center justify-center shrink-0 mt-0.5">
+              <div className="w-9 h-9 rounded-xl bg-[#E9EFEA] text-[#2D4A3A] flex items-center justify-center shrink-0 mt-0.5">
                 <Heart className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
@@ -116,7 +254,7 @@ export default function VotePage() {
 
             {/* Step 3 */}
             <div className="flex items-start gap-3.5">
-              <div className="w-9 h-9 rounded-xl bg-[#FDF4E5] text-[#B47C1C] flex items-center justify-center shrink-0 mt-0.5">
+              <div className="w-9 h-9 rounded-xl bg-[#E9EFEA] text-[#2D4A3A] flex items-center justify-center shrink-0 mt-0.5">
                 <Trophy className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
