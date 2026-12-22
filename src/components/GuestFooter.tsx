@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEvent } from '@/context/EventContext';
+import LegalLink from '@/components/LegalLink';
 
 // Small footer for guests: the only entry point to the host login
 export default function GuestFooter() {
@@ -44,13 +45,13 @@ export default function GuestFooter() {
         Sign in as host
       </Link>
       <span> · </span>
-      <Link href="/terms" className="hover:text-[#1C2820] hover:underline">
+      <LegalLink doc="terms" className="hover:text-[#1C2820] hover:underline">
         Terms
-      </Link>
+      </LegalLink>
       <span> · </span>
-      <Link href="/privacy" className="hover:text-[#1C2820] hover:underline">
+      <LegalLink doc="privacy" className="hover:text-[#1C2820] hover:underline">
         Privacy
-      </Link>
+      </LegalLink>
     </footer>
   );
 }

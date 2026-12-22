@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useEvent } from '@/context/EventContext';
 import { EXAMPLE_PIN } from '@/lib/pin';
+import LegalLink from '@/components/LegalLink';
 
 export default function HomePage() {
   const router = useRouter();
@@ -446,12 +447,12 @@ export default function HomePage() {
               <Link href="/host/signup" className="hover:text-[#1C2820] transition-colors">
                 Create Event
               </Link>
-              <Link href="/terms" className="hover:text-[#1C2820] transition-colors">
+              <LegalLink doc="terms" className="hover:text-[#1C2820] transition-colors">
                 Terms
-              </Link>
-              <Link href="/privacy" className="hover:text-[#1C2820] transition-colors">
+              </LegalLink>
+              <LegalLink doc="privacy" className="hover:text-[#1C2820] transition-colors">
                 Privacy &amp; Security
-              </Link>
+              </LegalLink>
             </div>
 
             <p className="text-[11px] text-[#1C2820]/45 text-center md:text-right">

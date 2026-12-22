@@ -8,6 +8,7 @@ import GuestFooter from '@/components/GuestFooter';
 import LiveRoundSheet from '@/components/LiveRoundSheet';
 import ToastNotification from '@/components/ToastNotification';
 import ZipExportModal from '@/components/ZipExportModal';
+import LegalModal from '@/components/LegalModal';
 
 const cormorant = Cormorant_Garamond({
   subsets: ['latin'],
@@ -70,6 +71,7 @@ export default function RootLayout({
           <LiveRoundSheet />
           <ToastNotification />
           <ZipExportModal />
+          <LegalModal />
         </EventProvider>
       </body>
     </html>

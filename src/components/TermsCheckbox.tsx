@@ -1,9 +1,9 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import { Check } from 'lucide-react';
 import { MIN_HOST_AGE } from '@/lib/legal';
+import LegalLink from '@/components/LegalLink';
 
 /** "I agree to the Terms of Service and Privacy & Security Policy" tick box; the links open in a new tab */
 export default function TermsCheckbox({
@@ -33,13 +33,13 @@ export default function TermsCheckbox({
       </span>
       <span className="text-xs leading-relaxed text-[#1C2820]/75">
         I am {MIN_HOST_AGE} or older and agree to the{' '}
-        <Link href="/terms" target="_blank" rel="noopener" className="font-semibold text-[#2D4A3A] underline" onClick={(e) => e.stopPropagation()}>
+        <LegalLink doc="terms" className="font-semibold text-[#2D4A3A] underline">
           Terms of Service
-        </Link>{' '}
+        </LegalLink>{' '}
         and{' '}
-        <Link href="/privacy" target="_blank" rel="noopener" className="font-semibold text-[#2D4A3A] underline" onClick={(e) => e.stopPropagation()}>
+        <LegalLink doc="privacy" className="font-semibold text-[#2D4A3A] underline">
           Privacy &amp; Security Policy
-        </Link>
+        </LegalLink>
         , including that photos shared through the app could be exposed in a security breach.
       </span>
     </label>

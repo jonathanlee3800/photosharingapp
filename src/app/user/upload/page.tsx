@@ -10,6 +10,7 @@ import PhotoFrame from '@/components/PhotoFrame';
 import PhotoCropDialog from '@/components/PhotoCropDialog';
 import { readVideoDuration } from '@/lib/videoDuration';
 import { compressVideo, maxPickableVideoBytes, MAX_VIDEO_BYTES, VIDEO_MESSAGES, oversizeMessage } from '@/lib/videoCompressor';
+import LegalLink from '@/components/LegalLink';
 
 // One post can hold several photos and videos. Videos are big even after shrinking, so fewer of them.
 const MAX_ITEMS = 10;
@@ -583,8 +584,8 @@ export default function UploadPage() {
 
         <p className="px-2 text-center text-[11.5px] leading-relaxed text-[#1C2820]/50">
           Only share photos you have the right to share. By posting, you agree to our{' '}
-          <Link href="/terms" target="_blank" className="underline underline-offset-2 hover:text-[#1C2820]">Terms</Link> and{' '}
-          <Link href="/privacy" target="_blank" className="underline underline-offset-2 hover:text-[#1C2820]">Privacy &amp; Security Policy</Link>.
+          <LegalLink doc="terms" className="underline underline-offset-2 hover:text-[#1C2820]">Terms</LegalLink> and{' '}
+          <LegalLink doc="privacy" className="underline underline-offset-2 hover:text-[#1C2820]">Privacy &amp; Security Policy</LegalLink>.
         </p>
 
         {/* Post button: pinned to the bottom on phones */}

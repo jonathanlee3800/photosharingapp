@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Shield, Lock, Mail, ArrowRight, CheckCircle2, Loader2 } from 'lucide-react';
 import { useEvent } from '@/context/EventContext';
 import GoogleIcon from '@/components/GoogleIcon';
+import LegalLink from '@/components/LegalLink';
 
 export default function HostLoginPage() {
   return (
@@ -211,9 +212,9 @@ function HostLoginContent() {
             Attending as a guest? Scan the event QR code or open the link from your hosts.
           </div>
           <div className="pt-1 text-[11px] text-[#1C2820]/50">
-            <Link href="/terms" target="_blank" className="hover:underline">Terms of Service</Link>
+            <LegalLink doc="terms" className="hover:underline">Terms of Service</LegalLink>
             <span> · </span>
-            <Link href="/privacy" target="_blank" className="hover:underline">Privacy &amp; Security</Link>
+            <LegalLink doc="privacy" className="hover:underline">Privacy &amp; Security</LegalLink>
           </div>
         </div>
       </div>
