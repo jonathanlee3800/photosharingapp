@@ -70,6 +70,9 @@ const sections: LegalSection[] = [
       <>
         <p>As a Host, you agree to:</p>
         <ul>
+          <li>
+            keep your sign-in details secure and not share your host account; you are responsible for what is done through it;
+          </li>
           <li>share your event&rsquo;s QR code, link and PIN only with people you want to have access to the event;</li>
           <li>
             let your Guests know that photos they share may be shown in the gallery and on screens at the event, and obtain any

@@ -17,7 +17,8 @@ const sections: LegalSection[] = [
         <p>
           This policy explains how {BUSINESS_NAME} (&ldquo;we&rdquo;, &ldquo;us&rdquo;) collects, uses, shares and protects
           personal data when you use our website and app as a Host or a Guest. We handle personal data in line with the
-          Personal Data Protection Act 2012 of {COUNTRY} (&ldquo;PDPA&rdquo;).
+          Personal Data Protection Act 2012 of {COUNTRY} (&ldquo;PDPA&rdquo;). We give the same protections to everyone who
+          uses the Service, wherever they live.
         </p>
         <p>
           It should be read together with our <Link href="/terms">Terms of Service</Link>.
