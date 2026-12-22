@@ -43,6 +43,14 @@ export default function GuestFooter() {
       <Link href="/host/login" className="font-semibold hover:text-[#1C2820] hover:underline">
         Sign in as host
       </Link>
+      <span> · </span>
+      <Link href="/terms" className="hover:text-[#1C2820] hover:underline">
+        Terms
+      </Link>
+      <span> · </span>
+      <Link href="/privacy" className="hover:text-[#1C2820] hover:underline">
+        Privacy
+      </Link>
     </footer>
   );
 }

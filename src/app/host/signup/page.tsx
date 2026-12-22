@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { Shield, Lock, Mail, User, ArrowRight, Loader2, CheckCircle2 } from 'lucide-react';
 import { useEvent } from '@/context/EventContext';
 import GoogleIcon from '@/components/GoogleIcon';
+import TermsCheckbox from '@/components/TermsCheckbox';
+import { PENDING_TERMS_KEY, TERMS_VERSION } from '@/lib/legal';
 
 export default function HostSignUpPage() {
   const router = useRouter();
@@ -23,10 +25,28 @@ export default function HostSignUpPage() {
   const [loadingEmail, setLoadingEmail] = useState(false);
   const [error, setError] = useState('');
   const [verificationSent, setVerificationSent] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [showTermsHint, setShowTermsHint] = useState(false);
+
+  // Both ways of signing up need the terms accepted first. The acceptance is remembered here and recorded
+  // in the database as soon as the new account signs in (see HostAuthGuard), since an email sign-up may
+  // need to confirm its address before it has a session.
+  const requireAgreement = () => {
+    if (agreed) {
+      try {
+        localStorage.setItem(PENDING_TERMS_KEY, TERMS_VERSION);
+      } catch (e) {}
+      return true;
+    }
+    setShowTermsHint(true);
+    setError('Please tick the box to agree to the Terms of Service and Privacy & Security Policy.');
+    return false;
+  };
 
   // Handle Google OAuth Sign Up
   const handleGoogleSignUp = async () => {
     setError('');
+    if (!requireAgreement()) return;
     setLoadingGoogle(true);
     const { error: googleError } = await loginWithGoogle();
     if (googleError) {
@@ -50,6 +70,8 @@ export default function HostSignUpPage() {
       setError('Password must be at least 6 characters long.');
       return;
     }
+
+    if (!requireAgreement()) return;
 
     setLoadingEmail(true);
     const res = await signUpHostWithPassword(email, password, fullName);
@@ -122,12 +144,26 @@ export default function HostSignUpPage() {
               </div>
             )}
 
+            {/* Terms: required for both Google and email sign-up */}
+            <TermsCheckbox
+              checked={agreed}
+              highlight={showTermsHint}
+              onChange={(v) => {
+                setAgreed(v);
+                if (v) {
+                  setShowTermsHint(false);
+                  setError('');
+                }
+              }}
+            />
+
             {/* Google One-Click Sign Up Button */}
             <button
               type="button"
               onClick={handleGoogleSignUp}
               disabled={loadingGoogle}
-              className="w-full py-3.5 px-4 rounded-xl border border-[#1C2820]/15 bg-white hover:bg-neutral-50 active:bg-neutral-100 text-[#1C2820] text-xs sm:text-sm font-semibold transition-all shadow-sm flex items-center justify-center gap-3 disabled:opacity-60"
+              aria-disabled={!agreed}
+              className={`w-full py-3.5 px-4 rounded-xl border border-[#1C2820]/15 bg-white hover:bg-neutral-50 active:bg-neutral-100 text-[#1C2820] text-xs sm:text-sm font-semibold transition-all shadow-sm flex items-center justify-center gap-3 disabled:opacity-60 ${agreed ? '' : 'opacity-50'}`}
             >
               {loadingGoogle ? (
                 <Loader2 className="w-4 h-4 animate-spin text-[#2D4A3A]" />
@@ -201,7 +237,8 @@ export default function HostSignUpPage() {
               <button
                 type="submit"
                 disabled={loadingEmail}
-                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#2D4A3A] to-[#1F3628] hover:from-[#1F3628] hover:to-[#16261E] text-white text-xs sm:text-sm font-bold transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 active:scale-95 disabled:opacity-60"
+                aria-disabled={!agreed}
+                className={`w-full py-3.5 rounded-xl ${agreed ? '' : 'opacity-50'} bg-gradient-to-r from-[#2D4A3A] to-[#1F3628] hover:from-[#1F3628] hover:to-[#16261E] text-white text-xs sm:text-sm font-bold transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 active:scale-95 disabled:opacity-60`}
               >
                 {loadingEmail ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

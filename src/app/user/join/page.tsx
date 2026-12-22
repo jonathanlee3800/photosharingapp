@@ -306,6 +306,12 @@ export default function JoinPage() {
                       </>
                     )}
                   </button>
+                  <p className="px-2 text-center text-[11.5px] leading-relaxed text-[#1C2820]/50">
+                    By joining, you agree to our{' '}
+                    <Link href="/terms" target="_blank" className="underline underline-offset-2 hover:text-[#1C2820]">Terms</Link>{' '}
+                    and{' '}
+                    <Link href="/privacy" target="_blank" className="underline underline-offset-2 hover:text-[#1C2820]">Privacy &amp; Security Policy</Link>.
+                  </p>
                 </form>
               </div>
             ) : (
@@ -384,6 +390,12 @@ export default function JoinPage() {
                       </>
                     )}
                   </button>
+                  <p className="px-2 text-center text-[11.5px] leading-relaxed text-[#1C2820]/50">
+                    By joining, you agree to our{' '}
+                    <Link href="/terms" target="_blank" className="underline underline-offset-2 hover:text-[#1C2820]">Terms</Link>{' '}
+                    and{' '}
+                    <Link href="/privacy" target="_blank" className="underline underline-offset-2 hover:text-[#1C2820]">Privacy &amp; Security Policy</Link>.
+                  </p>
                 </form>
               </div>
             )}

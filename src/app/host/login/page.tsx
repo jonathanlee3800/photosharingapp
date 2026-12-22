@@ -210,6 +210,11 @@ function HostLoginContent() {
           <div>
             Attending as a guest? Scan the event QR code or open the link from your hosts.
           </div>
+          <div className="pt-1 text-[11px] text-[#1C2820]/50">
+            <Link href="/terms" target="_blank" className="hover:underline">Terms of Service</Link>
+            <span> · </span>
+            <Link href="/privacy" target="_blank" className="hover:underline">Privacy &amp; Security</Link>
+          </div>
         </div>
       </div>
     </div>

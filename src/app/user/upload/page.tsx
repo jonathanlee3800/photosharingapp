@@ -581,6 +581,12 @@ export default function UploadPage() {
           </span>
         </button>
 
+        <p className="px-2 text-center text-[11.5px] leading-relaxed text-[#1C2820]/50">
+          Only share photos you have the right to share. By posting, you agree to our{' '}
+          <Link href="/terms" target="_blank" className="underline underline-offset-2 hover:text-[#1C2820]">Terms</Link> and{' '}
+          <Link href="/privacy" target="_blank" className="underline underline-offset-2 hover:text-[#1C2820]">Privacy &amp; Security Policy</Link>.
+        </p>
+
         {/* Post button: pinned to the bottom on phones */}
         <div
           className="fixed md:static inset-x-0 bottom-0 z-40 glass md:bg-transparent md:backdrop-blur-none border-t md:border-0 border-[#1C2820]/[0.08] px-4 md:px-0 pt-3 md:pt-0"

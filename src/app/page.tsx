@@ -446,6 +446,12 @@ export default function HomePage() {
               <Link href="/host/signup" className="hover:text-[#1C2820] transition-colors">
                 Create Event
               </Link>
+              <Link href="/terms" className="hover:text-[#1C2820] transition-colors">
+                Terms
+              </Link>
+              <Link href="/privacy" className="hover:text-[#1C2820] transition-colors">
+                Privacy &amp; Security
+              </Link>
             </div>
 
             <p className="text-[11px] text-[#1C2820]/45 text-center md:text-right">
